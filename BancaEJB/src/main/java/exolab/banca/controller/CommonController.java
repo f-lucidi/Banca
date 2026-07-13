@@ -26,11 +26,11 @@ import exolab.banca.utility.errors.BusinessException;
  * TESTA del polipo: unico EJB chiamato dagli endpoint.
  *
  * POSSIEDE la SqlSession (il "persistence context") e la transazione: la apre
- * ({@code getSqlSession()}), la CONDIVIDE con i tentacoli che servono
- * ({@code impostaSessione(...)}), poi committa e chiude LEI ({@code commit()} /
- * {@code chiudiInSicurezza()} nel finally). I tentacoli - iniettati via @EJB, tutti
- * @Stateful - contengono solo la logica di dominio e lavorano sulla STESSA sessione
- * della testa: cosi' le operazioni cross-controller (creaMovimento, bonifico) restano
+ * ({@code getSqlSession()}), la PASSA come parametro ai metodi dei tentacoli che
+ * servono, poi committa e chiude LEI ({@code commit()} / {@code chiudiInSicurezza()}
+ * nel finally). I tentacoli - iniettati via @EJB, tutti @Stateful - contengono solo la
+ * logica di dominio e lavorano sulla STESSA sessione della testa (che ricevono come
+ * argomento): cosi' le operazioni cross-controller (creaMovimento, bonifico) restano
  * ATOMICHE con un solo commit.
  *
  * La cerimonia transazionale e' ripetuta in ogni metodo (lettura: nessun commit;
@@ -77,8 +77,7 @@ public class CommonController extends SqlSessionHandler {
 		log.debug("inizio metodo getAllTipiTransazione");
 		SqlSession sessione = getSqlSession();
 		try {
-			tipoTransazioneController.impostaSessione(sessione);
-			return tipoTransazioneController.findAll();
+			return tipoTransazioneController.findAll(sessione);
 		} catch (BusinessException eccezione) {
 			log.error("errore di business in getAllTipiTransazione", eccezione);
 			throw eccezione;
@@ -97,8 +96,7 @@ public class CommonController extends SqlSessionHandler {
 		log.debug("inizio metodo getAllUtenti");
 		SqlSession sessione = getSqlSession();
 		try {
-			utenteController.impostaSessione(sessione);
-			return utenteController.findAll();
+			return utenteController.findAll(sessione);
 		} catch (BusinessException eccezione) {
 			log.error("errore di business in getAllUtenti", eccezione);
 			throw eccezione;
@@ -115,8 +113,7 @@ public class CommonController extends SqlSessionHandler {
 		log.debug("inizio metodo login, email={}", email);
 		SqlSession sessione = getSqlSession();
 		try {
-			utenteController.impostaSessione(sessione);
-			return utenteController.login(email, password);
+			return utenteController.login(sessione, email, password);
 		} catch (BusinessException eccezione) {
 			log.error("errore di business in login", eccezione);
 			throw eccezione;
@@ -133,8 +130,7 @@ public class CommonController extends SqlSessionHandler {
 		log.debug("inizio metodo creaUtente");
 		SqlSession sessione = getSqlSession();
 		try {
-			utenteController.impostaSessione(sessione);
-			UtenteResponseDTO utenteInserito = utenteController.insert(richiestaUtenteDTO);
+			UtenteResponseDTO utenteInserito = utenteController.insert(sessione, richiestaUtenteDTO);
 			commit();
 			return utenteInserito;
 		} catch (BusinessException eccezione) {
@@ -155,8 +151,7 @@ public class CommonController extends SqlSessionHandler {
 		log.debug("inizio metodo aggiornaUtente");
 		SqlSession sessione = getSqlSession();
 		try {
-			utenteController.impostaSessione(sessione);
-			UtenteResponseDTO utenteAggiornato = utenteController.update(richiestaUtenteDTO);
+			UtenteResponseDTO utenteAggiornato = utenteController.update(sessione, richiestaUtenteDTO);
 			commit();
 			return utenteAggiornato;
 		} catch (BusinessException eccezione) {
@@ -177,8 +172,7 @@ public class CommonController extends SqlSessionHandler {
 		log.debug("inizio metodo eliminaUtente, id={}", id);
 		SqlSession sessione = getSqlSession();
 		try {
-			utenteController.impostaSessione(sessione);
-			utenteController.delete(id);
+			utenteController.delete(sessione, id);
 			commit();
 		} catch (BusinessException eccezione) {
 			log.error("errore di business in eliminaUtente, eseguo rollback", eccezione);
@@ -200,8 +194,7 @@ public class CommonController extends SqlSessionHandler {
 		log.debug("inizio metodo getAllConti");
 		SqlSession sessione = getSqlSession();
 		try {
-			contoController.impostaSessione(sessione);
-			return contoController.findAll();
+			return contoController.findAll(sessione);
 		} catch (BusinessException eccezione) {
 			log.error("errore di business in getAllConti", eccezione);
 			throw eccezione;
@@ -218,8 +211,7 @@ public class CommonController extends SqlSessionHandler {
 		log.debug("inizio metodo creaConto");
 		SqlSession sessione = getSqlSession();
 		try {
-			contoController.impostaSessione(sessione);
-			ContoResponseDTO contoInserito = contoController.insert(richiestaContoDTO);
+			ContoResponseDTO contoInserito = contoController.insert(sessione, richiestaContoDTO);
 			commit();
 			return contoInserito;
 		} catch (BusinessException eccezione) {
@@ -240,8 +232,7 @@ public class CommonController extends SqlSessionHandler {
 		log.debug("inizio metodo aggiornaConto");
 		SqlSession sessione = getSqlSession();
 		try {
-			contoController.impostaSessione(sessione);
-			ContoResponseDTO contoAggiornato = contoController.update(richiestaContoDTO);
+			ContoResponseDTO contoAggiornato = contoController.update(sessione, richiestaContoDTO);
 			commit();
 			return contoAggiornato;
 		} catch (BusinessException eccezione) {
@@ -262,8 +253,7 @@ public class CommonController extends SqlSessionHandler {
 		log.debug("inizio metodo eliminaConto, id={}", id);
 		SqlSession sessione = getSqlSession();
 		try {
-			contoController.impostaSessione(sessione);
-			contoController.delete(id);
+			contoController.delete(sessione, id);
 			commit();
 		} catch (BusinessException eccezione) {
 			log.error("errore di business in eliminaConto, eseguo rollback", eccezione);
@@ -288,10 +278,10 @@ public class CommonController extends SqlSessionHandler {
 	 */
 	public MovimentoResponseDTO creaMovimento(MovimentoRequestDTO richiestaMovimentoDTO) throws BusinessException {
 		log.debug("inizio metodo creaMovimento");
-		getSqlSession();
+		SqlSession sessione = getSqlSession();
 		try {
-			Movimento movimento = movimentoController.registra(richiestaMovimentoDTO);
-			contoController.applicaMovimentoAlSaldo(movimento);
+			Movimento movimento = movimentoController.registra(sessione, richiestaMovimentoDTO);
+			contoController.applicaMovimentoAlSaldo(sessione, movimento);
 			commit();
 			return MovimentoConverter.convertiMovimentoInResponse(movimento);
 		} catch (BusinessException eccezione) {
@@ -318,11 +308,9 @@ public class CommonController extends SqlSessionHandler {
 		log.debug("inizio metodo eliminaMovimento, id={}", id);
 		SqlSession sessione = getSqlSession();
 		try {
-			movimentoController.impostaSessione(sessione);
-			contoController.impostaSessione(sessione);
-			Movimento movimento = movimentoController.caricaPerStorno(id);
-			contoController.stornaMovimentoDalSaldo(movimento);
-			movimentoController.rimuovi(id);
+			Movimento movimento = movimentoController.caricaPerStorno(sessione, id);
+			contoController.stornaMovimentoDalSaldo(sessione, movimento);
+			movimentoController.rimuovi(sessione, id);
 			commit();
 		} catch (BusinessException eccezione) {
 			log.error("errore di business in eliminaMovimento, eseguo rollback", eccezione);

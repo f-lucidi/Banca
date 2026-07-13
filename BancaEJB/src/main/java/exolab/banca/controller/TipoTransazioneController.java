@@ -4,10 +4,10 @@ import java.util.List;
 
 import javax.ejb.Stateful;
 
+import org.apache.ibatis.session.SqlSession;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
-import exolab.banca.crud.SqlSessionHandler;
 import exolab.banca.crud.TipoTransazioneRepository;
 import exolab.banca.model.TipoTransazione;
 import exolab.banca.utility.errors.BusinessException;
@@ -15,18 +15,18 @@ import exolab.banca.utility.errors.BusinessException;
 /**
  * Logica di business sui TipoTransazione. TENTACOLO del polipo.
  *
- * EJB @Stateful iniettato nella testa {@link CommonController}: riceve la sessione
- * dalla testa (via {@code impostaSessione}) e ci lavora con {@code getSqlSession()},
- * senza gestire la transazione. Le eccezioni risalgono intatte alla testa.
+ * EJB @Stateful iniettato nella testa {@link CommonController}: NON possiede la
+ * sessione ne' la transazione. La {@link SqlSession} gli arriva come PARAMETRO dai
+ * metodi (aperta e governata dalla testa) e viene solo girata ai repository statici.
  */
 @Stateful
-public class TipoTransazioneController extends SqlSessionHandler {
+public class TipoTransazioneController {
 	private static final Logger log = LogManager.getLogger(TipoTransazioneController.class);
 
-	public List<TipoTransazione> findAll() throws BusinessException {
+	public List<TipoTransazione> findAll(SqlSession sessione) throws BusinessException {
 		log.debug("inizio metodo findAll");
 		try {
-			List<TipoTransazione> listaTipiTransazione = new TipoTransazioneRepository(getSqlSession()).findAll();
+			List<TipoTransazione> listaTipiTransazione = TipoTransazioneRepository.findAll(sessione);
 			log.debug("trovati {}", listaTipiTransazione);
 			return listaTipiTransazione;
 		} finally {
@@ -34,10 +34,10 @@ public class TipoTransazioneController extends SqlSessionHandler {
 		}
 	}
 
-	public TipoTransazione findById(Integer id) throws BusinessException {
+	public TipoTransazione findById(SqlSession sessione, Integer id) throws BusinessException {
 		log.debug("inizio metodo findById, id={}", id);
 		try {
-			TipoTransazione tipoTransazioneTrovato = new TipoTransazioneRepository(getSqlSession()).findById(id);
+			TipoTransazione tipoTransazioneTrovato = TipoTransazioneRepository.findById(sessione, id);
 			log.debug("trovato {}", tipoTransazioneTrovato);
 			return tipoTransazioneTrovato;
 		} finally {

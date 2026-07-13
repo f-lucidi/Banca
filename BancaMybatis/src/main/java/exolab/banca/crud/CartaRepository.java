@@ -12,34 +12,31 @@ import exolab.banca.utility.errors.EntitaNonTrovataException;
 /**
  * Repository dell'entita' Carta (sola lettura per id).
  *
- * Non esiste piu' un CRUD standalone della Carta: l'unico uso residuo e' la
- * verifica di esistenza in fase di apertura conto (ContoValidation), che chiama
- * findById. NON gestisce la transazione: la SqlSession dell'operazione arriva dal
- * costruttore. La LETTURA mappa gli errori tecnici -> BusinessException (500).
+ * Classe di soli metodi STATICI: NON possiede la SqlSession, che le arriva come
+ * PARAMETRO da chi ha aperto la transazione. Non esiste piu' un CRUD standalone
+ * della Carta: l'unico uso residuo e' la verifica di esistenza in fase di apertura
+ * conto (ContoValidation), che chiama findById.
  */
-public class CartaRepository {
+public final class CartaRepository {
 	private static final Logger log = LogManager.getLogger(CartaRepository.class);
 
-	// sessione dell'operazione in corso, condivisa con il Controller che l'ha aperta
-	private final SqlSession sqlSession;
-
-	public CartaRepository(SqlSession sqlSession) {
-		this.sqlSession = sqlSession;
+	private CartaRepository() {
+		// utility class: solo metodi statici, nessuna istanza
 	}
 
-	// recupera il mapper dalla sessione dell'operazione
-	private CartaMapper getMapper() {
-		return sqlSession.getMapper(CartaMapper.class);
+	// recupera il mapper dalla sessione passata dal chiamante
+	private static CartaMapper getMapper(SqlSession sessione) {
+		return sessione.getMapper(CartaMapper.class);
 	}
 
 	/**
 	 * Lookup per id: se la carta non esiste LANCIA EntitaNonTrovataException (404).
 	 * Gli errori tecnici diventano BusinessException (500).
 	 */
-	public Carta findById(Integer id) throws BusinessException {
+	public static Carta findById(SqlSession sessione, Integer id) throws BusinessException {
 		log.debug("[CartaRepository] findById - START, id={}", id);
 		try {
-			Carta carta = getMapper().findById(id);
+			Carta carta = getMapper(sessione).findById(id);
 			if (null == carta) {
 				log.debug("[CartaRepository] findById - carta inesistente con id {}", id);
 				throw new EntitaNonTrovataException("Carta non trovata con id " + id);

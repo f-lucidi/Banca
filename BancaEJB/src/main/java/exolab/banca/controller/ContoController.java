@@ -5,13 +5,13 @@ import java.util.List;
 
 import javax.ejb.Stateful;
 
+import org.apache.ibatis.session.SqlSession;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import exolab.banca.controller.converter.ContoConverter;
 import exolab.banca.controller.validations.ContoValidation;
 import exolab.banca.crud.ContoRepository;
-import exolab.banca.crud.SqlSessionHandler;
 import exolab.banca.model.Conto;
 import exolab.banca.model.Movimento;
 import exolab.banca.utility.calcolo.CalcoloSaldo;
@@ -23,24 +23,25 @@ import exolab.banca.utility.errors.ValidazioneException;
 /**
  * Logica di business sui Conti (DTO al confine, conversione qui). TENTACOLO del polipo.
  *
- * EJB @Stateful iniettato nella testa {@link CommonController}: riceve la sessione
- * dalla testa (via {@code impostaSessione}) e ci lavora con {@code getSqlSession()},
- * senza gestire la transazione. Ospita la logica del SALDO: nelle operazioni sui
- * Movimenti la testa registra il movimento e poi chiede a questo tentacolo di
- * applicare/stornare l'effetto sul saldo ({@link #applicaMovimentoAlSaldo} /
- * {@link #stornaMovimentoDalSaldo}), tutto sulla stessa sessione -> atomico, un solo commit.
+ * EJB @Stateful iniettato nella testa {@link CommonController}: NON possiede la
+ * sessione ne' la transazione. La {@link SqlSession} gli arriva come PARAMETRO dai
+ * metodi (aperta e governata dalla testa) e viene solo girata ai repository statici.
+ * Ospita la logica del SALDO: nelle operazioni sui Movimenti la testa registra il
+ * movimento e poi chiede a questo tentacolo di applicare/stornare l'effetto sul saldo
+ * ({@link #applicaMovimentoAlSaldo} / {@link #stornaMovimentoDalSaldo}), tutto sulla
+ * stessa sessione -> atomico, un solo commit.
  */
 @Stateful
-public class ContoController extends SqlSessionHandler {
+public class ContoController {
 	private static final Logger log = LogManager.getLogger(ContoController.class);
 
 	// helper di calcolo del saldo: applica/storna il delta con la guardia sui fondi
 	private final CalcoloSaldo calcoloSaldo = new CalcoloSaldo();
 
-	public List<ContoResponseDTO> findAll() throws BusinessException {
+	public List<ContoResponseDTO> findAll(SqlSession sessione) throws BusinessException {
 		log.debug("inizio metodo findAll");
 		try {
-			List<Conto> listaConti = new ContoRepository(getSqlSession()).findAll();
+			List<Conto> listaConti = ContoRepository.findAll(sessione);
 			log.debug("trovati {}", listaConti);
 			return ContoConverter.convertiListaInResponse(listaConti);
 		} finally {
@@ -54,7 +55,7 @@ public class ContoController extends SqlSessionHandler {
 	 * 0 dal DB), poi RICARICA con utente/carta annidati; il commit lo fa la testa. FK
 	 * inesistente o carta gia' associata -> ViolazioneVincoloException (409).
 	 */
-	public ContoResponseDTO insert(ContoRequestDTO richiestaContoDTO) throws BusinessException {
+	public ContoResponseDTO insert(SqlSession sessione, ContoRequestDTO richiestaContoDTO) throws BusinessException {
 		log.debug("inizio metodo insert, dto={}", richiestaContoDTO);
 		try {
 			// 1) validazione strutturale (iban/intestatario/idUtente)
@@ -63,16 +64,15 @@ public class ContoController extends SqlSessionHandler {
 				throw new ValidazioneException(String.join("; ", erroriValidazione));
 			}
 			// 2) validazione sostanziale: esistenza a DB di utente (e carta se valorizzata)
-			erroriValidazione = ContoValidation.validaSostanziale(richiestaContoDTO, getSqlSession());
+			erroriValidazione = ContoValidation.validaSostanziale(richiestaContoDTO, sessione);
 			if (null != erroriValidazione) {
 				throw new ValidazioneException(String.join("; ", erroriValidazione));
 			}
-			ContoRepository contoRepository = new ContoRepository(getSqlSession());
 			Conto contoDaInserire = ContoConverter.convertiRichiestaInConto(richiestaContoDTO);
 			// timestamp dell'attivita' deciso dal SERVER: create = prima attivita'
 			contoDaInserire.setDataUltimoAggiornamento(LocalDateTime.now());
-			contoRepository.insert(contoDaInserire);
-			Conto contoRicaricato = contoRepository.findById(contoDaInserire.getId());
+			ContoRepository.insert(sessione, contoDaInserire);
+			Conto contoRicaricato = ContoRepository.findById(sessione, contoDaInserire.getId());
 			log.debug("inserito {}", contoRicaricato);
 			return ContoConverter.convertiContoInResponse(contoRicaricato);
 		} finally {
@@ -86,25 +86,24 @@ public class ContoController extends SqlSessionHandler {
 	 * SALDO non viene toccato e il commit lo fa la testa. Poi ricarica. Vincoli (iban
 	 * duplicato, carta gia' associata) -> ViolazioneVincoloException (409).
 	 */
-	public ContoResponseDTO update(ContoRequestDTO richiestaContoDTO) throws BusinessException {
+	public ContoResponseDTO update(SqlSession sessione, ContoRequestDTO richiestaContoDTO) throws BusinessException {
 		log.debug("inizio metodo update, dto={}", richiestaContoDTO);
 		try {
 			List<String> erroriValidazione = ContoValidation.validaContoUpdate(richiestaContoDTO);
 			if (null != erroriValidazione) {
 				throw new ValidazioneException(String.join("; ", erroriValidazione));
 			}
-			erroriValidazione = ContoValidation.validaSostanziale(richiestaContoDTO, getSqlSession());
+			erroriValidazione = ContoValidation.validaSostanziale(richiestaContoDTO, sessione);
 			if (null != erroriValidazione) {
 				throw new ValidazioneException(String.join("; ", erroriValidazione));
 			}
-			ContoRepository contoRepository = new ContoRepository(getSqlSession());
 			// esistenza: se manca lancia EntitaNonTrovataException prima di aggiornare
-			contoRepository.findById(richiestaContoDTO.getId());
+			ContoRepository.findById(sessione, richiestaContoDTO.getId());
 			Conto contoDaAggiornare = ContoConverter.convertiRichiestaInConto(richiestaContoDTO);
 			// ogni update e' un'attivita' sul conto: aggiorno il timestamp lato server
 			contoDaAggiornare.setDataUltimoAggiornamento(LocalDateTime.now());
-			contoRepository.update(contoDaAggiornare);
-			Conto contoRicaricato = contoRepository.findById(richiestaContoDTO.getId());
+			ContoRepository.update(sessione, contoDaAggiornare);
+			Conto contoRicaricato = ContoRepository.findById(sessione, richiestaContoDTO.getId());
 			log.debug("aggiornato {}", contoRicaricato);
 			return ContoConverter.convertiContoInResponse(contoRicaricato);
 		} finally {
@@ -117,13 +116,12 @@ public class ContoController extends SqlSessionHandler {
 	 * commit lo fa la testa. Conto ancora referenziato (FK da movimento) ->
 	 * ViolazioneVincoloException (409).
 	 */
-	public void delete(Integer id) throws BusinessException {
+	public void delete(SqlSession sessione, Integer id) throws BusinessException {
 		log.debug("inizio metodo delete, id={}", id);
 		try {
-			ContoRepository contoRepository = new ContoRepository(getSqlSession());
 			// esistenza: se manca lancia EntitaNonTrovataException prima di toccare il DB
-			contoRepository.findById(id);
-			contoRepository.delete(id);
+			ContoRepository.findById(sessione, id);
+			ContoRepository.delete(sessione, id);
 			log.debug("eliminato conto con id {}", id);
 		} finally {
 			log.debug("uscita dal metodo delete");
@@ -136,7 +134,7 @@ public class ContoController extends SqlSessionHandler {
 	 * insufficienti -> 409), lo scrive nell'aggregato in memoria (cosi' la response mostra
 	 * il saldo nuovo) e aggiorna saldo+timestamp del conto. NIENTE commit: lo fa la testa.
 	 */
-	public void applicaMovimentoAlSaldo(Movimento movimento) throws BusinessException {
+	public void applicaMovimentoAlSaldo(SqlSession sessione, Movimento movimento) throws BusinessException {
 		log.debug("inizio metodo applicaMovimentoAlSaldo, idMovimento={}", movimento.getId());
 		try {
 			Conto conto = movimento.getConto();
@@ -144,7 +142,7 @@ public class ContoController extends SqlSessionHandler {
 					movimento.getTipoTransazione().getDescrizione());
 			conto.setSaldo(nuovoSaldo);
 			conto.setDataUltimoAggiornamento(LocalDateTime.now());
-			new ContoRepository(getSqlSession()).aggiornaSaldo(conto);
+			ContoRepository.aggiornaSaldo(sessione, conto);
 			log.debug("saldo applicato, nuovoSaldo={}", nuovoSaldo);
 		} finally {
 			log.debug("uscita dal metodo applicaMovimentoAlSaldo");
@@ -157,7 +155,7 @@ public class ContoController extends SqlSessionHandler {
 	 * saldo post-storno (sotto zero -> 409, niente eliminazione) e aggiorna saldo+timestamp
 	 * del conto. NIENTE commit: lo fa la testa.
 	 */
-	public void stornaMovimentoDalSaldo(Movimento movimento) throws BusinessException {
+	public void stornaMovimentoDalSaldo(SqlSession sessione, Movimento movimento) throws BusinessException {
 		log.debug("inizio metodo stornaMovimentoDalSaldo, idMovimento={}", movimento.getId());
 		try {
 			Conto conto = movimento.getConto();
@@ -165,7 +163,7 @@ public class ContoController extends SqlSessionHandler {
 					movimento.getTipoTransazione().getDescrizione());
 			conto.setSaldo(nuovoSaldo);
 			conto.setDataUltimoAggiornamento(LocalDateTime.now());
-			new ContoRepository(getSqlSession()).aggiornaSaldo(conto);
+			ContoRepository.aggiornaSaldo(sessione, conto);
 			log.debug("saldo stornato, nuovoSaldo={}", nuovoSaldo);
 		} finally {
 			log.debug("uscita dal metodo stornaMovimentoDalSaldo");

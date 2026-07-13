@@ -89,7 +89,7 @@ public class MovimentoValidation {
 		// conto (se l'id manca lo segnala gia' validaMovimento; qui verifica esistenza)
 		if (null != richiestaMovimentoDTO.getIdConto()) {
 			try {
-				new ContoRepository(sqlSession).findById(richiestaMovimentoDTO.getIdConto());
+				ContoRepository.findById(sqlSession, richiestaMovimentoDTO.getIdConto());
 			} catch (EntitaNonTrovataException eccezione) {
 				errori.add("conto inesistente con id " + richiestaMovimentoDTO.getIdConto());
 			}
@@ -97,7 +97,7 @@ public class MovimentoValidation {
 		// tipoTransazione
 		if (null != richiestaMovimentoDTO.getIdTipoTransazione()) {
 			try {
-				new TipoTransazioneRepository(sqlSession).findById(richiestaMovimentoDTO.getIdTipoTransazione());
+				TipoTransazioneRepository.findById(sqlSession, richiestaMovimentoDTO.getIdTipoTransazione());
 			} catch (EntitaNonTrovataException eccezione) {
 				errori.add("tipo transazione inesistente con id " + richiestaMovimentoDTO.getIdTipoTransazione());
 			}

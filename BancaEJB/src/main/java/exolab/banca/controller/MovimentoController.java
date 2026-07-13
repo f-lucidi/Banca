@@ -5,13 +5,13 @@ import java.util.List;
 
 import javax.ejb.Stateful;
 
+import org.apache.ibatis.session.SqlSession;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import exolab.banca.controller.converter.MovimentoConverter;
 import exolab.banca.controller.validations.MovimentoValidation;
 import exolab.banca.crud.MovimentoRepository;
-import exolab.banca.crud.SqlSessionHandler;
 import exolab.banca.model.Movimento;
 import exolab.banca.utility.dto.MovimentoRequestDTO;
 import exolab.banca.utility.errors.BusinessException;
@@ -20,15 +20,16 @@ import exolab.banca.utility.errors.ValidazioneException;
 /**
  * Logica di business sui Movimenti. TENTACOLO del polipo.
  *
- * EJB @Stateful iniettato nella testa {@link CommonController}: riceve la sessione
- * dalla testa (via {@code impostaSessione}) e ci lavora con {@code getSqlSession()},
- * senza gestire la transazione. Qui vivono le operazioni PROPRIE del movimento; l'effetto
- * sul saldo del conto lo applica il {@link ContoController} (altro tentacolo), coordinato
- * dalla testa. Per abilitare l'orchestrazione, la create e' spezzata in {@link #registra}
- * (inserisce e rilegge l'aggregato) e la delete in {@link #caricaPerStorno} + {@link #rimuovi}.
+ * EJB @Stateful iniettato nella testa {@link CommonController}: NON possiede la
+ * sessione ne' la transazione. La {@link SqlSession} gli arriva come PARAMETRO dai
+ * metodi (aperta e governata dalla testa) e viene solo girata ai repository statici.
+ * Qui vivono le operazioni PROPRIE del movimento; l'effetto sul saldo del conto lo
+ * applica il {@link ContoController} (altro tentacolo), coordinato dalla testa. Per
+ * abilitare l'orchestrazione, la create e' spezzata in {@link #registra} (inserisce e
+ * rilegge l'aggregato) e la delete in {@link #caricaPerStorno} + {@link #rimuovi}.
  */
 @Stateful
-public class MovimentoController extends SqlSessionHandler {
+public class MovimentoController {
 	private static final Logger log = LogManager.getLogger(MovimentoController.class);
 
 	/**
@@ -38,7 +39,7 @@ public class MovimentoController extends SqlSessionHandler {
 	 * attuale) e tipoTransazione (descrizione), cosi' la testa puo' far applicare il saldo
 	 * al {@link ContoController}. NIENTE commit.
 	 */
-	public Movimento registra(MovimentoRequestDTO richiestaMovimentoDTO) throws BusinessException {
+	public Movimento registra(SqlSession sessione, MovimentoRequestDTO richiestaMovimentoDTO) throws BusinessException {
 		log.debug("inizio metodo registra, dto={}", richiestaMovimentoDTO);
 		try {
 			// 1) validazione strutturale (idConto, idTipoTransazione, importo>0, causale)
@@ -47,17 +48,16 @@ public class MovimentoController extends SqlSessionHandler {
 				throw new ValidazioneException(String.join("; ", erroriValidazione));
 			}
 			// 2) validazione sostanziale: esistenza a DB di conto e tipoTransazione
-			erroriValidazione = MovimentoValidation.validaSostanziale(richiestaMovimentoDTO, getSqlSession());
+			erroriValidazione = MovimentoValidation.validaSostanziale(richiestaMovimentoDTO, sessione);
 			if (null != erroriValidazione) {
 				throw new ValidazioneException(String.join("; ", erroriValidazione));
 			}
 			// 3) inserisco il movimento (scheletri conto/tipo con solo id); la data la decide il SERVER
-			MovimentoRepository movimentoRepository = new MovimentoRepository(getSqlSession());
 			Movimento movimentoDaInserire = MovimentoConverter.convertiRichiestaInMovimento(richiestaMovimentoDTO);
 			movimentoDaInserire.setDataMovimento(LocalDateTime.now());
-			movimentoRepository.insert(movimentoDaInserire);
+			MovimentoRepository.insert(sessione, movimentoDaInserire);
 			// 4) rileggo l'aggregato: porta dentro conto (con saldo) e tipoTransazione (con descrizione)
-			Movimento movimentoInserito = movimentoRepository.findById(movimentoDaInserire.getId());
+			Movimento movimentoInserito = MovimentoRepository.findById(sessione, movimentoDaInserire.getId());
 			log.debug("registrato {}", movimentoInserito);
 			return movimentoInserito;
 		} finally {
@@ -70,10 +70,10 @@ public class MovimentoController extends SqlSessionHandler {
 	 * manca) con dentro conto (saldo) e tipoTransazione (descrizione), cosi' la testa puo'
 	 * far calcolare al {@link ContoController} il saldo post-storno prima di eliminare.
 	 */
-	public Movimento caricaPerStorno(Integer id) throws BusinessException {
+	public Movimento caricaPerStorno(SqlSession sessione, Integer id) throws BusinessException {
 		log.debug("inizio metodo caricaPerStorno, id={}", id);
 		try {
-			Movimento movimento = new MovimentoRepository(getSqlSession()).findById(id);
+			Movimento movimento = MovimentoRepository.findById(sessione, id);
 			log.debug("caricato per storno {}", movimento);
 			return movimento;
 		} finally {
@@ -86,10 +86,10 @@ public class MovimentoController extends SqlSessionHandler {
 	 * applica prima la testa (via {@link ContoController}), nella stessa transazione.
 	 * NIENTE commit.
 	 */
-	public void rimuovi(Integer id) throws BusinessException {
+	public void rimuovi(SqlSession sessione, Integer id) throws BusinessException {
 		log.debug("inizio metodo rimuovi, id={}", id);
 		try {
-			new MovimentoRepository(getSqlSession()).delete(id);
+			MovimentoRepository.delete(sessione, id);
 			log.debug("rimosso movimento con id {}", id);
 		} finally {
 			log.debug("uscita dal metodo rimuovi");

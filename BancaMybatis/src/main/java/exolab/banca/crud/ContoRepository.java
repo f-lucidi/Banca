@@ -16,36 +16,32 @@ import exolab.banca.utility.errors.ViolazioneVincoloException;
 /**
  * Repository dell'entita' Conto.
  *
- * NON gestisce la transazione (di quello si occupa {@link SqlSessionHandler}, che
- * il Controller estende): la SqlSession dell'operazione arriva dal costruttore.
- * Come BaseCrud di Libreria: le SCRITTURE catturano la PersistenceException
- * (violazione di vincolo unico/FK/NOT NULL) -> ViolazioneVincoloException (409),
- * il resto -> BusinessException (500); le LETTURE -> BusinessException (500).
- * Logging sullo stesso schema di BaseCrud (START / OK / VINCOLO / ERRORE).
+ * Classe di soli metodi STATICI: NON possiede la SqlSession, che le arriva come
+ * PARAMETRO da chi ha aperto la transazione (la testa CommonController). Nessuno
+ * stato d'istanza, nessun costruttore. Le SCRITTURE catturano la PersistenceException
+ * (vincolo unico/FK/NOT NULL) -> ViolazioneVincoloException (409), il resto ->
+ * BusinessException (500); le LETTURE -> BusinessException (500).
  */
-public class ContoRepository {
+public final class ContoRepository {
 	private static final Logger log = LogManager.getLogger(ContoRepository.class);
 
-	// sessione dell'operazione in corso, condivisa con il Controller che l'ha aperta
-	private final SqlSession sqlSession;
-
-	public ContoRepository(SqlSession sqlSession) {
-		this.sqlSession = sqlSession;
+	private ContoRepository() {
+		// utility class: solo metodi statici, nessuna istanza
 	}
 
-	// recupera il mapper dalla sessione dell'operazione
-	private ContoMapper getMapper() {
-		return sqlSession.getMapper(ContoMapper.class);
+	// recupera il mapper dalla sessione passata dal chiamante
+	private static ContoMapper getMapper(SqlSession sessione) {
+		return sessione.getMapper(ContoMapper.class);
 	}
 
 	/**
 	 * Lookup per id: se il conto non esiste LANCIA EntitaNonTrovataException (404).
 	 * Gli errori tecnici diventano BusinessException (500).
 	 */
-	public Conto findById(Integer id) throws BusinessException {
+	public static Conto findById(SqlSession sessione, Integer id) throws BusinessException {
 		log.debug("[ContoRepository] findById - START, id={}", id);
 		try {
-			Conto conto = getMapper().findById(id);
+			Conto conto = getMapper(sessione).findById(id);
 			if (null == conto) {
 				log.debug("[ContoRepository] findById - conto inesistente con id {}", id);
 				throw new EntitaNonTrovataException("Conto non trovato con id " + id);
@@ -61,10 +57,10 @@ public class ContoRepository {
 	}
 
 	/** Elenco completo. Gli errori tecnici diventano BusinessException (500). */
-	public List<Conto> findAll() throws BusinessException {
+	public static List<Conto> findAll(SqlSession sessione) throws BusinessException {
 		log.debug("[ContoRepository] findAll - START");
 		try {
-			return getMapper().findAll();
+			return getMapper(sessione).findAll();
 		} catch (Exception eccezione) {
 			log.error("[ContoRepository] findAll - ERRORE", eccezione);
 			throw new BusinessException("Errore durante il recupero dei conti", eccezione);
@@ -75,10 +71,10 @@ public class ContoRepository {
 	 * Inserisce il conto e lo ritorna. Con useGeneratedKeys nel mapper XML l'id
 	 * generato viene valorizzato sull'oggetto passato. Il SALDO lo mette il DB (DEFAULT 0).
 	 */
-	public Conto insert(Conto conto) throws BusinessException {
+	public static Conto insert(SqlSession sessione, Conto conto) throws BusinessException {
 		log.debug("[ContoRepository] insert - START, conto={}", conto);
 		try {
-			getMapper().insert(conto);
+			getMapper(sessione).insert(conto);
 			log.debug("[ContoRepository] insert - OK");
 			return conto;
 		} catch (PersistenceException eccezione) {
@@ -91,10 +87,10 @@ public class ContoRepository {
 	}
 
 	/** Aggiorna il conto (gia' modificato dal chiamante) e lo ritorna. Il SALDO non viene toccato. */
-	public Conto update(Conto conto) throws BusinessException {
+	public static Conto update(SqlSession sessione, Conto conto) throws BusinessException {
 		log.debug("[ContoRepository] update - START, conto={}", conto);
 		try {
-			getMapper().update(conto);
+			getMapper(sessione).update(conto);
 			log.debug("[ContoRepository] update - OK");
 			return conto;
 		} catch (PersistenceException eccezione) {
@@ -111,10 +107,10 @@ public class ContoRepository {
 	 * Movimenti: applica o storna l'effetto sul saldo. Il nuovo saldo lo calcola il
 	 * chiamante (CalcoloSaldo), che garantisce SALDO &gt;= 0 prima di arrivare qui.
 	 */
-	public void aggiornaSaldo(Conto conto) throws BusinessException {
+	public static void aggiornaSaldo(SqlSession sessione, Conto conto) throws BusinessException {
 		log.debug("[ContoRepository] aggiornaSaldo - START, id={}, saldo={}", conto.getId(), conto.getSaldo());
 		try {
-			getMapper().aggiornaSaldo(conto);
+			getMapper(sessione).aggiornaSaldo(conto);
 			log.debug("[ContoRepository] aggiornaSaldo - OK");
 		} catch (PersistenceException eccezione) {
 			log.error("[ContoRepository] aggiornaSaldo - VINCOLO", eccezione);
@@ -127,10 +123,10 @@ public class ContoRepository {
 	}
 
 	/** Elimina il conto per id. */
-	public void delete(Integer id) throws BusinessException {
+	public static void delete(SqlSession sessione, Integer id) throws BusinessException {
 		log.debug("[ContoRepository] delete - START, id={}", id);
 		try {
-			getMapper().delete(id);
+			getMapper(sessione).delete(id);
 			log.debug("[ContoRepository] delete - OK");
 		} catch (PersistenceException eccezione) {
 			log.error("[ContoRepository] delete - VINCOLO", eccezione);

@@ -4,12 +4,12 @@ import java.util.List;
 
 import javax.ejb.Stateful;
 
+import org.apache.ibatis.session.SqlSession;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import exolab.banca.controller.converter.UtenteConverter;
 import exolab.banca.controller.validations.UtenteValidation;
-import exolab.banca.crud.SqlSessionHandler;
 import exolab.banca.crud.UtenteRepository;
 import exolab.banca.model.Utente;
 import exolab.banca.utility.dto.UtenteRequestDTO;
@@ -20,18 +20,18 @@ import exolab.banca.utility.errors.ValidazioneException;
 /**
  * Logica di business sugli Utenti (DTO al confine, conversione qui). TENTACOLO del polipo.
  *
- * EJB @Stateful iniettato nella testa {@link CommonController}: riceve la sessione
- * dalla testa (via {@code impostaSessione}) e ci lavora con {@code getSqlSession()},
- * senza gestire la transazione.
+ * EJB @Stateful iniettato nella testa {@link CommonController}: NON possiede la
+ * sessione ne' la transazione. La {@link SqlSession} gli arriva come PARAMETRO dai
+ * metodi (aperta e governata dalla testa) e viene solo girata ai repository statici.
  */
 @Stateful
-public class UtenteController extends SqlSessionHandler {
+public class UtenteController {
 	private static final Logger log = LogManager.getLogger(UtenteController.class);
 
-	public List<UtenteResponseDTO> findAll() throws BusinessException {
+	public List<UtenteResponseDTO> findAll(SqlSession sessione) throws BusinessException {
 		log.debug("inizio metodo findAll");
 		try {
-			List<Utente> listaUtenti = new UtenteRepository(getSqlSession()).findAll();
+			List<Utente> listaUtenti = UtenteRepository.findAll(sessione);
 			log.debug("trovati {}", listaUtenti);
 			return UtenteConverter.convertiListaInResponse(listaUtenti);
 		} finally {
@@ -40,19 +40,15 @@ public class UtenteController extends SqlSessionHandler {
 	}
 
 	/**
-	 * Lookup per id. L'UtenteRepository lancia EntitaNonTrovataException (404) se l'id
-	 * non esiste.
-	 */
-	/**
 	 * Login: valida la presenza delle credenziali, legge l'utente per email, poi delega
 	 * la congruenza (utente esistente + password corretta); entrambe lanciano
 	 * CredenzialiNonValideException -> 401. Sola lettura: nessun commit.
 	 */
-	public UtenteResponseDTO login(String email, String password) throws BusinessException {
+	public UtenteResponseDTO login(SqlSession sessione, String email, String password) throws BusinessException {
 		log.debug("inizio metodo login, email={}", email);
 		try {
 			UtenteValidation.validaCredenziali(email, password);
-			Utente utenteTrovato = new UtenteRepository(getSqlSession()).findByEmail(email);
+			Utente utenteTrovato = UtenteRepository.findByEmail(sessione, email);
 			UtenteValidation.validaCongruenza(password, utenteTrovato);
 			log.debug("login riuscito per {}", email);
 			return UtenteConverter.convertiUtenteInResponse(utenteTrovato);
@@ -67,7 +63,7 @@ public class UtenteController extends SqlSessionHandler {
 	 * ruolo dal JOIN; il commit lo fa la testa. ID_RUOLO inesistente/nullo ->
 	 * ViolazioneVincoloException (409).
 	 */
-	public UtenteResponseDTO insert(UtenteRequestDTO richiestaUtenteDTO) throws BusinessException {
+	public UtenteResponseDTO insert(SqlSession sessione, UtenteRequestDTO richiestaUtenteDTO) throws BusinessException {
 		log.debug("inizio metodo insert, dto={}", richiestaUtenteDTO);
 		try {
 			// 1) validazione strutturale (no DB)
@@ -76,14 +72,13 @@ public class UtenteController extends SqlSessionHandler {
 				throw new ValidazioneException(String.join("; ", erroriValidazione));
 			}
 			// 2) validazione sostanziale: esistenza a DB del ruolo referenziato
-			erroriValidazione = UtenteValidation.validaSostanziale(richiestaUtenteDTO, getSqlSession());
+			erroriValidazione = UtenteValidation.validaSostanziale(richiestaUtenteDTO, sessione);
 			if (null != erroriValidazione) {
 				throw new ValidazioneException(String.join("; ", erroriValidazione));
 			}
-			UtenteRepository utenteRepository = new UtenteRepository(getSqlSession());
 			Utente utenteDaInserire = UtenteConverter.convertiRichiestaInUtente(richiestaUtenteDTO);
-			utenteRepository.insert(utenteDaInserire);
-			Utente utenteRicaricato = utenteRepository.findById(utenteDaInserire.getId());
+			UtenteRepository.insert(sessione, utenteDaInserire);
+			Utente utenteRicaricato = UtenteRepository.findById(sessione, utenteDaInserire.getId());
 			log.debug("inserito {}", utenteRicaricato);
 			return UtenteConverter.convertiUtenteInResponse(utenteRicaricato);
 		} finally {
@@ -97,7 +92,7 @@ public class UtenteController extends SqlSessionHandler {
 	 * la PASSWORD non viene toccata e il commit lo fa la testa. Poi ricarica.
 	 * email/cf duplicati -> ViolazioneVincoloException (409).
 	 */
-	public UtenteResponseDTO update(UtenteRequestDTO richiestaUtenteDTO) throws BusinessException {
+	public UtenteResponseDTO update(SqlSession sessione, UtenteRequestDTO richiestaUtenteDTO) throws BusinessException {
 		log.debug("inizio metodo update, dto={}", richiestaUtenteDTO);
 		try {
 			// 1) validazione strutturale (id + campi, SENZA password)
@@ -106,16 +101,15 @@ public class UtenteController extends SqlSessionHandler {
 				throw new ValidazioneException(String.join("; ", erroriValidazione));
 			}
 			// 2) validazione sostanziale: esistenza a DB del ruolo
-			erroriValidazione = UtenteValidation.validaSostanziale(richiestaUtenteDTO, getSqlSession());
+			erroriValidazione = UtenteValidation.validaSostanziale(richiestaUtenteDTO, sessione);
 			if (null != erroriValidazione) {
 				throw new ValidazioneException(String.join("; ", erroriValidazione));
 			}
-			UtenteRepository utenteRepository = new UtenteRepository(getSqlSession());
 			// esistenza: se manca lancia EntitaNonTrovataException prima di aggiornare
-			utenteRepository.findById(richiestaUtenteDTO.getId());
+			UtenteRepository.findById(sessione, richiestaUtenteDTO.getId());
 			Utente utenteDaAggiornare = UtenteConverter.convertiRichiestaInUtente(richiestaUtenteDTO);
-			utenteRepository.update(utenteDaAggiornare);
-			Utente utenteRicaricato = utenteRepository.findById(richiestaUtenteDTO.getId());
+			UtenteRepository.update(sessione, utenteDaAggiornare);
+			Utente utenteRicaricato = UtenteRepository.findById(sessione, richiestaUtenteDTO.getId());
 			log.debug("aggiornato {}", utenteRicaricato);
 			return UtenteConverter.convertiUtenteInResponse(utenteRicaricato);
 		} finally {
@@ -128,13 +122,12 @@ public class UtenteController extends SqlSessionHandler {
 	 * il commit lo fa la testa. Utente ancora referenziato (FK) ->
 	 * ViolazioneVincoloException (409).
 	 */
-	public void delete(Integer id) throws BusinessException {
+	public void delete(SqlSession sessione, Integer id) throws BusinessException {
 		log.debug("inizio metodo delete, id={}", id);
 		try {
-			UtenteRepository utenteRepository = new UtenteRepository(getSqlSession());
 			// esistenza: se manca lancia EntitaNonTrovataException prima di toccare il DB
-			utenteRepository.findById(id);
-			utenteRepository.delete(id);
+			UtenteRepository.findById(sessione, id);
+			UtenteRepository.delete(sessione, id);
 			log.debug("eliminato utente con id {}", id);
 		} finally {
 			log.debug("uscita dal metodo delete");

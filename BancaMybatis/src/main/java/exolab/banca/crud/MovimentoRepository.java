@@ -14,36 +14,31 @@ import exolab.banca.utility.errors.ViolazioneVincoloException;
 /**
  * Repository dell'entita' Movimento.
  *
- * NON gestisce la transazione (di quello si occupa {@link SqlSessionHandler}, che
- * il Controller estende): la SqlSession dell'operazione arriva dal costruttore.
- * Come BaseCrud di Libreria: le SCRITTURE catturano la PersistenceException
- * (violazione di vincolo unico/FK/NOT NULL) -> ViolazioneVincoloException (409),
- * il resto -> BusinessException (500); le LETTURE -> BusinessException (500).
- * Logging sullo stesso schema di BaseCrud (START / OK / VINCOLO / ERRORE).
+ * Classe di soli metodi STATICI: NON possiede la SqlSession, che le arriva come
+ * PARAMETRO da chi ha aperto la transazione (la testa CommonController). Nessuno
+ * stato d'istanza, nessun costruttore. Solo le operazioni previste: insert (create),
+ * delete (storno) e findById (rilettura post-insert e caricamento per storno).
  */
-public class MovimentoRepository {
+public final class MovimentoRepository {
 	private static final Logger log = LogManager.getLogger(MovimentoRepository.class);
 
-	// sessione dell'operazione in corso, condivisa con il Controller che l'ha aperta
-	private final SqlSession sqlSession;
-
-	public MovimentoRepository(SqlSession sqlSession) {
-		this.sqlSession = sqlSession;
+	private MovimentoRepository() {
+		// utility class: solo metodi statici, nessuna istanza
 	}
 
-	// recupera il mapper dalla sessione dell'operazione
-	private MovimentoMapper getMapper() {
-		return sqlSession.getMapper(MovimentoMapper.class);
+	// recupera il mapper dalla sessione passata dal chiamante
+	private static MovimentoMapper getMapper(SqlSession sessione) {
+		return sessione.getMapper(MovimentoMapper.class);
 	}
 
 	/**
 	 * Lookup per id: se il movimento non esiste LANCIA EntitaNonTrovataException (404).
 	 * Gli errori tecnici diventano BusinessException (500).
 	 */
-	public Movimento findById(Integer id) throws BusinessException {
+	public static Movimento findById(SqlSession sessione, Integer id) throws BusinessException {
 		log.debug("[MovimentoRepository] findById - START, id={}", id);
 		try {
-			Movimento movimento = getMapper().findById(id);
+			Movimento movimento = getMapper(sessione).findById(id);
 			if (null == movimento) {
 				log.debug("[MovimentoRepository] findById - movimento inesistente con id {}", id);
 				throw new EntitaNonTrovataException("Movimento non trovato con id " + id);
@@ -62,10 +57,10 @@ public class MovimentoRepository {
 	 * Inserisce il movimento e lo ritorna. Con useGeneratedKeys nel mapper XML l'id
 	 * generato viene valorizzato sull'oggetto passato.
 	 */
-	public Movimento insert(Movimento movimento) throws BusinessException {
+	public static Movimento insert(SqlSession sessione, Movimento movimento) throws BusinessException {
 		log.debug("[MovimentoRepository] insert - START, movimento={}", movimento);
 		try {
-			getMapper().insert(movimento);
+			getMapper(sessione).insert(movimento);
 			log.debug("[MovimentoRepository] insert - OK");
 			return movimento;
 		} catch (PersistenceException eccezione) {
@@ -78,15 +73,14 @@ public class MovimentoRepository {
 	}
 
 	/** Elimina il movimento per id. */
-	public void delete(Integer id) throws BusinessException {
+	public static void delete(SqlSession sessione, Integer id) throws BusinessException {
 		log.debug("[MovimentoRepository] delete - START, id={}", id);
 		try {
-			getMapper().delete(id);
+			getMapper(sessione).delete(id);
 			log.debug("[MovimentoRepository] delete - OK");
 		} catch (PersistenceException eccezione) {
 			log.error("[MovimentoRepository] delete - VINCOLO", eccezione);
-			throw new ViolazioneVincoloException("Violazione di vincolo durante l'eliminazione del movimento",
-					eccezione);
+			throw new ViolazioneVincoloException("Violazione di vincolo durante l'eliminazione del movimento", eccezione);
 		} catch (Exception eccezione) {
 			log.error("[MovimentoRepository] delete - ERRORE", eccezione);
 			throw new BusinessException("Errore durante l'eliminazione del movimento", eccezione);
