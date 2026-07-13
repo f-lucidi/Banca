@@ -16,21 +16,17 @@ import exolab.banca.utility.errors.ViolazioneVincoloException;
 /**
  * Repository dell'entita' Utente.
  *
- * Classe di soli metodi STATICI: NON possiede la SqlSession, che le arriva come
- * PARAMETRO da chi ha aperto la transazione (la testa CommonController). Nessuno
- * stato d'istanza, nessun costruttore. Le SCRITTURE catturano la PersistenceException
- * (vincolo unico/FK/NOT NULL) -> ViolazioneVincoloException (409), il resto ->
- * BusinessException (500); le LETTURE -> BusinessException (500).
+ * NON possiede la SqlSession: NON e' piu' un campo. La sessione arriva come
+ * PARAMETRO ai metodi da chi ha aperto la transazione (la testa CommonController).
+ * L'oggetto e' senza stato; lo si istanzia al volo. Le SCRITTURE catturano la
+ * PersistenceException (vincolo unico/FK/NOT NULL) -> ViolazioneVincoloException
+ * (409), il resto -> BusinessException (500); le LETTURE -> BusinessException (500).
  */
-public final class UtenteRepository {
+public class UtenteRepository {
 	private static final Logger log = LogManager.getLogger(UtenteRepository.class);
 
-	private UtenteRepository() {
-		// utility class: solo metodi statici, nessuna istanza
-	}
-
 	// recupera il mapper dalla sessione passata dal chiamante
-	private static UtenteMapper getMapper(SqlSession sessione) {
+	private UtenteMapper getMapper(SqlSession sessione) {
 		return sessione.getMapper(UtenteMapper.class);
 	}
 
@@ -38,7 +34,7 @@ public final class UtenteRepository {
 	 * Lookup per id: se l'utente non esiste LANCIA EntitaNonTrovataException (404).
 	 * Gli errori tecnici diventano BusinessException (500).
 	 */
-	public static Utente findById(SqlSession sessione, Integer id) throws BusinessException {
+	public Utente findById(SqlSession sessione, Integer id) throws BusinessException {
 		log.debug("[UtenteRepository] findById - START, id={}", id);
 		try {
 			Utente utente = getMapper(sessione).findById(id);
@@ -57,7 +53,7 @@ public final class UtenteRepository {
 	}
 
 	/** Elenco completo. Gli errori tecnici diventano BusinessException (500). */
-	public static List<Utente> findAll(SqlSession sessione) throws BusinessException {
+	public List<Utente> findAll(SqlSession sessione) throws BusinessException {
 		log.debug("[UtenteRepository] findAll - START");
 		try {
 			return getMapper(sessione).findAll();
@@ -73,7 +69,7 @@ public final class UtenteRepository {
 	 * decidere al controller (che risponde 401 uniforme). Solo gli errori tecnici
 	 * diventano BusinessException (500).
 	 */
-	public static Utente findByEmail(SqlSession sessione, String email) throws BusinessException {
+	public Utente findByEmail(SqlSession sessione, String email) throws BusinessException {
 		log.debug("[UtenteRepository] findByEmail - START, email={}", email);
 		try {
 			return getMapper(sessione).findByEmail(email);
@@ -87,7 +83,7 @@ public final class UtenteRepository {
 	 * Inserisce l'utente e lo ritorna. Con useGeneratedKeys nel mapper XML l'id
 	 * generato viene valorizzato sull'oggetto passato.
 	 */
-	public static Utente insert(SqlSession sessione, Utente utente) throws BusinessException {
+	public Utente insert(SqlSession sessione, Utente utente) throws BusinessException {
 		log.debug("[UtenteRepository] insert - START, utente={}", utente);
 		try {
 			getMapper(sessione).insert(utente);
@@ -103,7 +99,7 @@ public final class UtenteRepository {
 	}
 
 	/** Aggiorna l'utente (gia' modificato dal chiamante) e lo ritorna. */
-	public static Utente update(SqlSession sessione, Utente utente) throws BusinessException {
+	public Utente update(SqlSession sessione, Utente utente) throws BusinessException {
 		log.debug("[UtenteRepository] update - START, utente={}", utente);
 		try {
 			getMapper(sessione).update(utente);
@@ -119,7 +115,7 @@ public final class UtenteRepository {
 	}
 
 	/** Elimina l'utente per id. */
-	public static void delete(SqlSession sessione, Integer id) throws BusinessException {
+	public void delete(SqlSession sessione, Integer id) throws BusinessException {
 		log.debug("[UtenteRepository] delete - START, id={}", id);
 		try {
 			getMapper(sessione).delete(id);

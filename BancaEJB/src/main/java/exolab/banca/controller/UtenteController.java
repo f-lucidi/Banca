@@ -31,7 +31,7 @@ public class UtenteController {
 	public List<UtenteResponseDTO> findAll(SqlSession sessione) throws BusinessException {
 		log.debug("inizio metodo findAll");
 		try {
-			List<Utente> listaUtenti = UtenteRepository.findAll(sessione);
+			List<Utente> listaUtenti = new UtenteRepository().findAll(sessione);
 			log.debug("trovati {}", listaUtenti);
 			return UtenteConverter.convertiListaInResponse(listaUtenti);
 		} finally {
@@ -48,7 +48,7 @@ public class UtenteController {
 		log.debug("inizio metodo login, email={}", email);
 		try {
 			UtenteValidation.validaCredenziali(email, password);
-			Utente utenteTrovato = UtenteRepository.findByEmail(sessione, email);
+			Utente utenteTrovato = new UtenteRepository().findByEmail(sessione, email);
 			UtenteValidation.validaCongruenza(password, utenteTrovato);
 			log.debug("login riuscito per {}", email);
 			return UtenteConverter.convertiUtenteInResponse(utenteTrovato);
@@ -77,8 +77,8 @@ public class UtenteController {
 				throw new ValidazioneException(String.join("; ", erroriValidazione));
 			}
 			Utente utenteDaInserire = UtenteConverter.convertiRichiestaInUtente(richiestaUtenteDTO);
-			UtenteRepository.insert(sessione, utenteDaInserire);
-			Utente utenteRicaricato = UtenteRepository.findById(sessione, utenteDaInserire.getId());
+			new UtenteRepository().insert(sessione, utenteDaInserire);
+			Utente utenteRicaricato = new UtenteRepository().findById(sessione, utenteDaInserire.getId());
 			log.debug("inserito {}", utenteRicaricato);
 			return UtenteConverter.convertiUtenteInResponse(utenteRicaricato);
 		} finally {
@@ -106,10 +106,10 @@ public class UtenteController {
 				throw new ValidazioneException(String.join("; ", erroriValidazione));
 			}
 			// esistenza: se manca lancia EntitaNonTrovataException prima di aggiornare
-			UtenteRepository.findById(sessione, richiestaUtenteDTO.getId());
+			new UtenteRepository().findById(sessione, richiestaUtenteDTO.getId());
 			Utente utenteDaAggiornare = UtenteConverter.convertiRichiestaInUtente(richiestaUtenteDTO);
-			UtenteRepository.update(sessione, utenteDaAggiornare);
-			Utente utenteRicaricato = UtenteRepository.findById(sessione, richiestaUtenteDTO.getId());
+			new UtenteRepository().update(sessione, utenteDaAggiornare);
+			Utente utenteRicaricato = new UtenteRepository().findById(sessione, richiestaUtenteDTO.getId());
 			log.debug("aggiornato {}", utenteRicaricato);
 			return UtenteConverter.convertiUtenteInResponse(utenteRicaricato);
 		} finally {
@@ -126,8 +126,8 @@ public class UtenteController {
 		log.debug("inizio metodo delete, id={}", id);
 		try {
 			// esistenza: se manca lancia EntitaNonTrovataException prima di toccare il DB
-			UtenteRepository.findById(sessione, id);
-			UtenteRepository.delete(sessione, id);
+			new UtenteRepository().findById(sessione, id);
+			new UtenteRepository().delete(sessione, id);
 			log.debug("eliminato utente con id {}", id);
 		} finally {
 			log.debug("uscita dal metodo delete");

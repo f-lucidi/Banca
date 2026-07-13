@@ -14,20 +14,16 @@ import exolab.banca.utility.errors.EntitaNonTrovataException;
 /**
  * Repository dell'entita' Ruolo (sola lettura).
  *
- * Classe di soli metodi STATICI: NON possiede la SqlSession. La sessione le arriva
- * come PARAMETRO da chi ha aperto la transazione (la testa {@link SqlSessionHandler}
- * / CommonController). Nessuno stato d'istanza, nessun costruttore. La LETTURA mappa
- * gli errori tecnici -> BusinessException (500).
+ * NON possiede la SqlSession: NON e' piu' un campo. La sessione arriva come
+ * PARAMETRO ai metodi da chi ha aperto la transazione (la testa CommonController).
+ * L'oggetto e' quindi senza stato; lo si istanzia al volo (new RuoloRepository()).
+ * La LETTURA mappa gli errori tecnici -> BusinessException (500).
  */
-public final class RuoloRepository {
+public class RuoloRepository {
 	private static final Logger log = LogManager.getLogger(RuoloRepository.class);
 
-	private RuoloRepository() {
-		// utility class: solo metodi statici, nessuna istanza
-	}
-
 	// recupera il mapper dalla sessione passata dal chiamante
-	private static RuoloMapper getMapper(SqlSession sessione) {
+	private RuoloMapper getMapper(SqlSession sessione) {
 		return sessione.getMapper(RuoloMapper.class);
 	}
 
@@ -35,7 +31,7 @@ public final class RuoloRepository {
 	 * Lookup per id: se il ruolo non esiste LANCIA EntitaNonTrovataException (404).
 	 * Gli errori tecnici diventano BusinessException (500).
 	 */
-	public static Ruolo findById(SqlSession sessione, Integer id) throws BusinessException {
+	public Ruolo findById(SqlSession sessione, Integer id) throws BusinessException {
 		log.debug("[RuoloRepository] findById - START, id={}", id);
 		try {
 			Ruolo ruolo = getMapper(sessione).findById(id);
@@ -54,7 +50,7 @@ public final class RuoloRepository {
 	}
 
 	/** Elenco completo. Gli errori tecnici diventano BusinessException (500). */
-	public static List<Ruolo> findAll(SqlSession sessione) throws BusinessException {
+	public List<Ruolo> findAll(SqlSession sessione) throws BusinessException {
 		log.debug("[RuoloRepository] findAll - START");
 		try {
 			return getMapper(sessione).findAll();

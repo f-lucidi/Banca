@@ -14,20 +14,17 @@ import exolab.banca.utility.errors.ViolazioneVincoloException;
 /**
  * Repository dell'entita' Movimento.
  *
- * Classe di soli metodi STATICI: NON possiede la SqlSession, che le arriva come
- * PARAMETRO da chi ha aperto la transazione (la testa CommonController). Nessuno
- * stato d'istanza, nessun costruttore. Solo le operazioni previste: insert (create),
- * delete (storno) e findById (rilettura post-insert e caricamento per storno).
+ * NON possiede la SqlSession: NON e' piu' un campo. La sessione arriva come
+ * PARAMETRO ai metodi da chi ha aperto la transazione (la testa CommonController).
+ * L'oggetto e' senza stato; lo si istanzia al volo. Solo le operazioni previste:
+ * insert (create), delete (storno) e findById (rilettura post-insert e caricamento
+ * per storno).
  */
-public final class MovimentoRepository {
+public class MovimentoRepository {
 	private static final Logger log = LogManager.getLogger(MovimentoRepository.class);
 
-	private MovimentoRepository() {
-		// utility class: solo metodi statici, nessuna istanza
-	}
-
 	// recupera il mapper dalla sessione passata dal chiamante
-	private static MovimentoMapper getMapper(SqlSession sessione) {
+	private MovimentoMapper getMapper(SqlSession sessione) {
 		return sessione.getMapper(MovimentoMapper.class);
 	}
 
@@ -35,7 +32,7 @@ public final class MovimentoRepository {
 	 * Lookup per id: se il movimento non esiste LANCIA EntitaNonTrovataException (404).
 	 * Gli errori tecnici diventano BusinessException (500).
 	 */
-	public static Movimento findById(SqlSession sessione, Integer id) throws BusinessException {
+	public Movimento findById(SqlSession sessione, Integer id) throws BusinessException {
 		log.debug("[MovimentoRepository] findById - START, id={}", id);
 		try {
 			Movimento movimento = getMapper(sessione).findById(id);
@@ -57,7 +54,7 @@ public final class MovimentoRepository {
 	 * Inserisce il movimento e lo ritorna. Con useGeneratedKeys nel mapper XML l'id
 	 * generato viene valorizzato sull'oggetto passato.
 	 */
-	public static Movimento insert(SqlSession sessione, Movimento movimento) throws BusinessException {
+	public Movimento insert(SqlSession sessione, Movimento movimento) throws BusinessException {
 		log.debug("[MovimentoRepository] insert - START, movimento={}", movimento);
 		try {
 			getMapper(sessione).insert(movimento);
@@ -73,7 +70,7 @@ public final class MovimentoRepository {
 	}
 
 	/** Elimina il movimento per id. */
-	public static void delete(SqlSession sessione, Integer id) throws BusinessException {
+	public void delete(SqlSession sessione, Integer id) throws BusinessException {
 		log.debug("[MovimentoRepository] delete - START, id={}", id);
 		try {
 			getMapper(sessione).delete(id);

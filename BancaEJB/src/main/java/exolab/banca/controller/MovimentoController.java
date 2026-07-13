@@ -55,9 +55,9 @@ public class MovimentoController {
 			// 3) inserisco il movimento (scheletri conto/tipo con solo id); la data la decide il SERVER
 			Movimento movimentoDaInserire = MovimentoConverter.convertiRichiestaInMovimento(richiestaMovimentoDTO);
 			movimentoDaInserire.setDataMovimento(LocalDateTime.now());
-			MovimentoRepository.insert(sessione, movimentoDaInserire);
+			new MovimentoRepository().insert(sessione, movimentoDaInserire);
 			// 4) rileggo l'aggregato: porta dentro conto (con saldo) e tipoTransazione (con descrizione)
-			Movimento movimentoInserito = MovimentoRepository.findById(sessione, movimentoDaInserire.getId());
+			Movimento movimentoInserito = new MovimentoRepository().findById(sessione, movimentoDaInserire.getId());
 			log.debug("registrato {}", movimentoInserito);
 			return movimentoInserito;
 		} finally {
@@ -73,7 +73,7 @@ public class MovimentoController {
 	public Movimento caricaPerStorno(SqlSession sessione, Integer id) throws BusinessException {
 		log.debug("inizio metodo caricaPerStorno, id={}", id);
 		try {
-			Movimento movimento = MovimentoRepository.findById(sessione, id);
+			Movimento movimento = new MovimentoRepository().findById(sessione, id);
 			log.debug("caricato per storno {}", movimento);
 			return movimento;
 		} finally {
@@ -89,7 +89,7 @@ public class MovimentoController {
 	public void rimuovi(SqlSession sessione, Integer id) throws BusinessException {
 		log.debug("inizio metodo rimuovi, id={}", id);
 		try {
-			MovimentoRepository.delete(sessione, id);
+			new MovimentoRepository().delete(sessione, id);
 			log.debug("rimosso movimento con id {}", id);
 		} finally {
 			log.debug("uscita dal metodo rimuovi");

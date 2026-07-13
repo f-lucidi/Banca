@@ -41,7 +41,7 @@ public class ContoController {
 	public List<ContoResponseDTO> findAll(SqlSession sessione) throws BusinessException {
 		log.debug("inizio metodo findAll");
 		try {
-			List<Conto> listaConti = ContoRepository.findAll(sessione);
+			List<Conto> listaConti = new ContoRepository().findAll(sessione);
 			log.debug("trovati {}", listaConti);
 			return ContoConverter.convertiListaInResponse(listaConti);
 		} finally {
@@ -71,8 +71,8 @@ public class ContoController {
 			Conto contoDaInserire = ContoConverter.convertiRichiestaInConto(richiestaContoDTO);
 			// timestamp dell'attivita' deciso dal SERVER: create = prima attivita'
 			contoDaInserire.setDataUltimoAggiornamento(LocalDateTime.now());
-			ContoRepository.insert(sessione, contoDaInserire);
-			Conto contoRicaricato = ContoRepository.findById(sessione, contoDaInserire.getId());
+			new ContoRepository().insert(sessione, contoDaInserire);
+			Conto contoRicaricato = new ContoRepository().findById(sessione, contoDaInserire.getId());
 			log.debug("inserito {}", contoRicaricato);
 			return ContoConverter.convertiContoInResponse(contoRicaricato);
 		} finally {
@@ -98,12 +98,12 @@ public class ContoController {
 				throw new ValidazioneException(String.join("; ", erroriValidazione));
 			}
 			// esistenza: se manca lancia EntitaNonTrovataException prima di aggiornare
-			ContoRepository.findById(sessione, richiestaContoDTO.getId());
+			new ContoRepository().findById(sessione, richiestaContoDTO.getId());
 			Conto contoDaAggiornare = ContoConverter.convertiRichiestaInConto(richiestaContoDTO);
 			// ogni update e' un'attivita' sul conto: aggiorno il timestamp lato server
 			contoDaAggiornare.setDataUltimoAggiornamento(LocalDateTime.now());
-			ContoRepository.update(sessione, contoDaAggiornare);
-			Conto contoRicaricato = ContoRepository.findById(sessione, richiestaContoDTO.getId());
+			new ContoRepository().update(sessione, contoDaAggiornare);
+			Conto contoRicaricato = new ContoRepository().findById(sessione, richiestaContoDTO.getId());
 			log.debug("aggiornato {}", contoRicaricato);
 			return ContoConverter.convertiContoInResponse(contoRicaricato);
 		} finally {
@@ -120,8 +120,8 @@ public class ContoController {
 		log.debug("inizio metodo delete, id={}", id);
 		try {
 			// esistenza: se manca lancia EntitaNonTrovataException prima di toccare il DB
-			ContoRepository.findById(sessione, id);
-			ContoRepository.delete(sessione, id);
+			new ContoRepository().findById(sessione, id);
+			new ContoRepository().delete(sessione, id);
 			log.debug("eliminato conto con id {}", id);
 		} finally {
 			log.debug("uscita dal metodo delete");
@@ -142,7 +142,7 @@ public class ContoController {
 					movimento.getTipoTransazione().getDescrizione());
 			conto.setSaldo(nuovoSaldo);
 			conto.setDataUltimoAggiornamento(LocalDateTime.now());
-			ContoRepository.aggiornaSaldo(sessione, conto);
+			new ContoRepository().aggiornaSaldo(sessione, conto);
 			log.debug("saldo applicato, nuovoSaldo={}", nuovoSaldo);
 		} finally {
 			log.debug("uscita dal metodo applicaMovimentoAlSaldo");
@@ -163,7 +163,7 @@ public class ContoController {
 					movimento.getTipoTransazione().getDescrizione());
 			conto.setSaldo(nuovoSaldo);
 			conto.setDataUltimoAggiornamento(LocalDateTime.now());
-			ContoRepository.aggiornaSaldo(sessione, conto);
+			new ContoRepository().aggiornaSaldo(sessione, conto);
 			log.debug("saldo stornato, nuovoSaldo={}", nuovoSaldo);
 		} finally {
 			log.debug("uscita dal metodo stornaMovimentoDalSaldo");

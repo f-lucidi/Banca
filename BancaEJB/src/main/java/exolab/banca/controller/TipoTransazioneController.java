@@ -26,7 +26,7 @@ public class TipoTransazioneController {
 	public List<TipoTransazione> findAll(SqlSession sessione) throws BusinessException {
 		log.debug("inizio metodo findAll");
 		try {
-			List<TipoTransazione> listaTipiTransazione = TipoTransazioneRepository.findAll(sessione);
+			List<TipoTransazione> listaTipiTransazione = new TipoTransazioneRepository().findAll(sessione);
 			log.debug("trovati {}", listaTipiTransazione);
 			return listaTipiTransazione;
 		} finally {
@@ -37,7 +37,7 @@ public class TipoTransazioneController {
 	public TipoTransazione findById(SqlSession sessione, Integer id) throws BusinessException {
 		log.debug("inizio metodo findById, id={}", id);
 		try {
-			TipoTransazione tipoTransazioneTrovato = TipoTransazioneRepository.findById(sessione, id);
+			TipoTransazione tipoTransazioneTrovato = new TipoTransazioneRepository().findById(sessione, id);
 			log.debug("trovato {}", tipoTransazioneTrovato);
 			return tipoTransazioneTrovato;
 		} finally {

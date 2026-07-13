@@ -14,20 +14,16 @@ import exolab.banca.utility.errors.EntitaNonTrovataException;
 /**
  * Repository dell'entita' TipoTransazione (sola lettura).
  *
- * Classe di soli metodi STATICI: NON possiede la SqlSession, che le arriva come
- * PARAMETRO da chi ha aperto la transazione (la testa CommonController). Nessuno
- * stato d'istanza, nessun costruttore. La LETTURA mappa gli errori tecnici ->
- * BusinessException (500).
+ * NON possiede la SqlSession: NON e' piu' un campo. La sessione arriva come
+ * PARAMETRO ai metodi da chi ha aperto la transazione (la testa CommonController).
+ * L'oggetto e' senza stato; lo si istanzia al volo. La LETTURA mappa gli errori
+ * tecnici -> BusinessException (500).
  */
-public final class TipoTransazioneRepository {
+public class TipoTransazioneRepository {
 	private static final Logger log = LogManager.getLogger(TipoTransazioneRepository.class);
 
-	private TipoTransazioneRepository() {
-		// utility class: solo metodi statici, nessuna istanza
-	}
-
 	// recupera il mapper dalla sessione passata dal chiamante
-	private static TipoTransazioneMapper getMapper(SqlSession sessione) {
+	private TipoTransazioneMapper getMapper(SqlSession sessione) {
 		return sessione.getMapper(TipoTransazioneMapper.class);
 	}
 
@@ -35,7 +31,7 @@ public final class TipoTransazioneRepository {
 	 * Lookup per id: se il tipo transazione non esiste LANCIA
 	 * EntitaNonTrovataException (404). Gli errori tecnici diventano BusinessException (500).
 	 */
-	public static TipoTransazione findById(SqlSession sessione, Integer id) throws BusinessException {
+	public TipoTransazione findById(SqlSession sessione, Integer id) throws BusinessException {
 		log.debug("[TipoTransazioneRepository] findById - START, id={}", id);
 		try {
 			TipoTransazione tipoTransazione = getMapper(sessione).findById(id);
@@ -54,7 +50,7 @@ public final class TipoTransazioneRepository {
 	}
 
 	/** Elenco completo. Gli errori tecnici diventano BusinessException (500). */
-	public static List<TipoTransazione> findAll(SqlSession sessione) throws BusinessException {
+	public List<TipoTransazione> findAll(SqlSession sessione) throws BusinessException {
 		log.debug("[TipoTransazioneRepository] findAll - START");
 		try {
 			return getMapper(sessione).findAll();

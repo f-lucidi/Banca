@@ -28,7 +28,7 @@ public class RuoloController {
 	public List<Ruolo> findAll(SqlSession sessione) throws BusinessException {
 		log.debug("inizio metodo findAll");
 		try {
-			List<Ruolo> listaRuoli = RuoloRepository.findAll(sessione);
+			List<Ruolo> listaRuoli = new RuoloRepository().findAll(sessione);
 			log.debug("trovati {}", listaRuoli);
 			return listaRuoli;
 		} finally {
@@ -43,7 +43,7 @@ public class RuoloController {
 	public Ruolo findById(SqlSession sessione, Integer id) throws BusinessException {
 		log.debug("inizio metodo findById, id={}", id);
 		try {
-			Ruolo ruoloTrovato = RuoloRepository.findById(sessione, id);
+			Ruolo ruoloTrovato = new RuoloRepository().findById(sessione, id);
 			log.debug("trovato {}", ruoloTrovato);
 			return ruoloTrovato;
 		} finally {

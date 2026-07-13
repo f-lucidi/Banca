@@ -85,7 +85,7 @@ public class ContoValidation {
 		// utente titolare (se l'id manca lo segnala gia' validaCampiComuni; qui verifica esistenza)
 		if (null != richiestaContoDTO.getIdUtente()) {
 			try {
-				UtenteRepository.findById(sqlSession, richiestaContoDTO.getIdUtente());
+				new UtenteRepository().findById(sqlSession, richiestaContoDTO.getIdUtente());
 			} catch (EntitaNonTrovataException eccezione) {
 				errori.add("utente inesistente con id " + richiestaContoDTO.getIdUtente());
 			}
@@ -93,7 +93,7 @@ public class ContoValidation {
 		// carta: opzionale, si verifica solo se valorizzata
 		if (null != richiestaContoDTO.getIdCarta()) {
 			try {
-				CartaRepository.findById(sqlSession, richiestaContoDTO.getIdCarta());
+				new CartaRepository().findById(sqlSession, richiestaContoDTO.getIdCarta());
 			} catch (EntitaNonTrovataException eccezione) {
 				errori.add("carta inesistente con id " + richiestaContoDTO.getIdCarta());
 			}
