@@ -14,8 +14,6 @@ import exolab.banca.crud.SqlSessionHandler;
 import exolab.banca.model.Movimento;
 import exolab.banca.model.Ruolo;
 import exolab.banca.model.TipoTransazione;
-import exolab.banca.utility.dto.CartaRequestDTO;
-import exolab.banca.utility.dto.CartaResponseDTO;
 import exolab.banca.utility.dto.ContoRequestDTO;
 import exolab.banca.utility.dto.ContoResponseDTO;
 import exolab.banca.utility.dto.MovimentoRequestDTO;
@@ -47,8 +45,6 @@ public class CommonController extends SqlSessionHandler {
 	private RuoloController ruoloController;
 	@EJB
 	private TipoTransazioneController tipoTransazioneController;
-	@EJB
-	private CartaController cartaController;
 	@EJB
 	private UtenteController utenteController;
 	@EJB
@@ -93,192 +89,6 @@ public class CommonController extends SqlSessionHandler {
 		} finally {
 			chiudiInSicurezza();
 			log.debug("uscita dal metodo getAllTipiTransazione");
-		}
-	}
-
-	public TipoTransazione getTipoTransazione(Integer id) throws BusinessException {
-		log.debug("inizio metodo getTipoTransazione, id={}", id);
-		SqlSession sessione = getSqlSession();
-		try {
-			tipoTransazioneController.impostaSessione(sessione);
-			return tipoTransazioneController.findById(id);
-		} catch (BusinessException eccezione) {
-			log.error("errore di business in getTipoTransazione", eccezione);
-			throw eccezione;
-		} catch (Exception eccezione) {
-			log.error("errore inatteso in getTipoTransazione", eccezione);
-			throw new BusinessException("Errore durante l'operazione getTipoTransazione", eccezione);
-		} finally {
-			chiudiInSicurezza();
-			log.debug("uscita dal metodo getTipoTransazione");
-		}
-	}
-
-	public TipoTransazione creaTipoTransazione(TipoTransazione tipoTransazione) throws BusinessException {
-		log.debug("inizio metodo creaTipoTransazione");
-		SqlSession sessione = getSqlSession();
-		try {
-			tipoTransazioneController.impostaSessione(sessione);
-			TipoTransazione tipoInserito = tipoTransazioneController.insert(tipoTransazione);
-			commit();
-			return tipoInserito;
-		} catch (BusinessException eccezione) {
-			log.error("errore di business in creaTipoTransazione, eseguo rollback", eccezione);
-			rollbackSeAttiva("creaTipoTransazione");
-			throw eccezione;
-		} catch (Exception eccezione) {
-			log.error("errore inatteso in creaTipoTransazione, eseguo rollback", eccezione);
-			rollbackSeAttiva("creaTipoTransazione");
-			throw new BusinessException("Errore durante l'operazione creaTipoTransazione", eccezione);
-		} finally {
-			chiudiInSicurezza();
-			log.debug("uscita dal metodo creaTipoTransazione");
-		}
-	}
-
-	public TipoTransazione aggiornaTipoTransazione(TipoTransazione tipoTransazione) throws BusinessException {
-		log.debug("inizio metodo aggiornaTipoTransazione");
-		SqlSession sessione = getSqlSession();
-		try {
-			tipoTransazioneController.impostaSessione(sessione);
-			TipoTransazione tipoAggiornato = tipoTransazioneController.update(tipoTransazione);
-			commit();
-			return tipoAggiornato;
-		} catch (BusinessException eccezione) {
-			log.error("errore di business in aggiornaTipoTransazione, eseguo rollback", eccezione);
-			rollbackSeAttiva("aggiornaTipoTransazione");
-			throw eccezione;
-		} catch (Exception eccezione) {
-			log.error("errore inatteso in aggiornaTipoTransazione, eseguo rollback", eccezione);
-			rollbackSeAttiva("aggiornaTipoTransazione");
-			throw new BusinessException("Errore durante l'operazione aggiornaTipoTransazione", eccezione);
-		} finally {
-			chiudiInSicurezza();
-			log.debug("uscita dal metodo aggiornaTipoTransazione");
-		}
-	}
-
-	public void eliminaTipoTransazione(Integer id) throws BusinessException {
-		log.debug("inizio metodo eliminaTipoTransazione, id={}", id);
-		SqlSession sessione = getSqlSession();
-		try {
-			tipoTransazioneController.impostaSessione(sessione);
-			tipoTransazioneController.delete(id);
-			commit();
-		} catch (BusinessException eccezione) {
-			log.error("errore di business in eliminaTipoTransazione, eseguo rollback", eccezione);
-			rollbackSeAttiva("eliminaTipoTransazione");
-			throw eccezione;
-		} catch (Exception eccezione) {
-			log.error("errore inatteso in eliminaTipoTransazione, eseguo rollback", eccezione);
-			rollbackSeAttiva("eliminaTipoTransazione");
-			throw new BusinessException("Errore durante l'operazione eliminaTipoTransazione", eccezione);
-		} finally {
-			chiudiInSicurezza();
-			log.debug("uscita dal metodo eliminaTipoTransazione");
-		}
-	}
-
-	// ═══════════════════════════════════════════ CARTA ═══════════════════════════════════════════
-
-	public List<CartaResponseDTO> getAllCarte() throws BusinessException {
-		log.debug("inizio metodo getAllCarte");
-		SqlSession sessione = getSqlSession();
-		try {
-			cartaController.impostaSessione(sessione);
-			return cartaController.findAll();
-		} catch (BusinessException eccezione) {
-			log.error("errore di business in getAllCarte", eccezione);
-			throw eccezione;
-		} catch (Exception eccezione) {
-			log.error("errore inatteso in getAllCarte", eccezione);
-			throw new BusinessException("Errore durante l'operazione getAllCarte", eccezione);
-		} finally {
-			chiudiInSicurezza();
-			log.debug("uscita dal metodo getAllCarte");
-		}
-	}
-
-	public CartaResponseDTO getCarta(Integer id) throws BusinessException {
-		log.debug("inizio metodo getCarta, id={}", id);
-		SqlSession sessione = getSqlSession();
-		try {
-			cartaController.impostaSessione(sessione);
-			return cartaController.findById(id);
-		} catch (BusinessException eccezione) {
-			log.error("errore di business in getCarta", eccezione);
-			throw eccezione;
-		} catch (Exception eccezione) {
-			log.error("errore inatteso in getCarta", eccezione);
-			throw new BusinessException("Errore durante l'operazione getCarta", eccezione);
-		} finally {
-			chiudiInSicurezza();
-			log.debug("uscita dal metodo getCarta");
-		}
-	}
-
-	public CartaResponseDTO creaCarta(CartaRequestDTO richiestaCartaDTO) throws BusinessException {
-		log.debug("inizio metodo creaCarta");
-		SqlSession sessione = getSqlSession();
-		try {
-			cartaController.impostaSessione(sessione);
-			CartaResponseDTO cartaInserita = cartaController.insert(richiestaCartaDTO);
-			commit();
-			return cartaInserita;
-		} catch (BusinessException eccezione) {
-			log.error("errore di business in creaCarta, eseguo rollback", eccezione);
-			rollbackSeAttiva("creaCarta");
-			throw eccezione;
-		} catch (Exception eccezione) {
-			log.error("errore inatteso in creaCarta, eseguo rollback", eccezione);
-			rollbackSeAttiva("creaCarta");
-			throw new BusinessException("Errore durante l'operazione creaCarta", eccezione);
-		} finally {
-			chiudiInSicurezza();
-			log.debug("uscita dal metodo creaCarta");
-		}
-	}
-
-	public CartaResponseDTO aggiornaCarta(CartaRequestDTO richiestaCartaDTO) throws BusinessException {
-		log.debug("inizio metodo aggiornaCarta");
-		SqlSession sessione = getSqlSession();
-		try {
-			cartaController.impostaSessione(sessione);
-			CartaResponseDTO cartaAggiornata = cartaController.update(richiestaCartaDTO);
-			commit();
-			return cartaAggiornata;
-		} catch (BusinessException eccezione) {
-			log.error("errore di business in aggiornaCarta, eseguo rollback", eccezione);
-			rollbackSeAttiva("aggiornaCarta");
-			throw eccezione;
-		} catch (Exception eccezione) {
-			log.error("errore inatteso in aggiornaCarta, eseguo rollback", eccezione);
-			rollbackSeAttiva("aggiornaCarta");
-			throw new BusinessException("Errore durante l'operazione aggiornaCarta", eccezione);
-		} finally {
-			chiudiInSicurezza();
-			log.debug("uscita dal metodo aggiornaCarta");
-		}
-	}
-
-	public void eliminaCarta(Integer id) throws BusinessException {
-		log.debug("inizio metodo eliminaCarta, id={}", id);
-		SqlSession sessione = getSqlSession();
-		try {
-			cartaController.impostaSessione(sessione);
-			cartaController.delete(id);
-			commit();
-		} catch (BusinessException eccezione) {
-			log.error("errore di business in eliminaCarta, eseguo rollback", eccezione);
-			rollbackSeAttiva("eliminaCarta");
-			throw eccezione;
-		} catch (Exception eccezione) {
-			log.error("errore inatteso in eliminaCarta, eseguo rollback", eccezione);
-			rollbackSeAttiva("eliminaCarta");
-			throw new BusinessException("Errore durante l'operazione eliminaCarta", eccezione);
-		} finally {
-			chiudiInSicurezza();
-			log.debug("uscita dal metodo eliminaCarta");
 		}
 	}
 
@@ -551,10 +361,8 @@ public class CommonController extends SqlSessionHandler {
 	 */
 	public MovimentoResponseDTO creaMovimento(MovimentoRequestDTO richiestaMovimentoDTO) throws BusinessException {
 		log.debug("inizio metodo creaMovimento");
-		SqlSession sessione = getSqlSession();
+		getSqlSession();
 		try {
-			movimentoController.impostaSessione(sessione);
-			contoController.impostaSessione(sessione);
 			Movimento movimento = movimentoController.registra(richiestaMovimentoDTO);
 			contoController.applicaMovimentoAlSaldo(movimento);
 			commit();

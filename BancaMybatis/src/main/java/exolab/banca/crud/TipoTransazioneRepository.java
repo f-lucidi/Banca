@@ -2,7 +2,6 @@ package exolab.banca.crud;
 
 import java.util.List;
 
-import org.apache.ibatis.exceptions.PersistenceException;
 import org.apache.ibatis.session.SqlSession;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -11,7 +10,6 @@ import exolab.banca.mapper.TipoTransazioneMapper;
 import exolab.banca.model.TipoTransazione;
 import exolab.banca.utility.errors.BusinessException;
 import exolab.banca.utility.errors.EntitaNonTrovataException;
-import exolab.banca.utility.errors.ViolazioneVincoloException;
 
 /**
  * Repository dell'entita' TipoTransazione.
@@ -68,59 +66,6 @@ public class TipoTransazioneRepository {
 		} catch (Exception eccezione) {
 			log.error("[TipoTransazioneRepository] findAll - ERRORE", eccezione);
 			throw new BusinessException("Errore durante il recupero dei tipi transazione", eccezione);
-		}
-	}
-
-	/**
-	 * Inserisce il tipo transazione e lo ritorna. Con useGeneratedKeys nel mapper
-	 * XML l'id generato viene valorizzato sull'oggetto passato.
-	 */
-	public TipoTransazione insert(TipoTransazione tipoTransazione) throws BusinessException {
-		log.debug("[TipoTransazioneRepository] insert - START, tipoTransazione={}", tipoTransazione);
-		try {
-			getMapper().insert(tipoTransazione);
-			log.debug("[TipoTransazioneRepository] insert - OK");
-			return tipoTransazione;
-		} catch (PersistenceException eccezione) {
-			log.error("[TipoTransazioneRepository] insert - VINCOLO", eccezione);
-			throw new ViolazioneVincoloException(
-					"Violazione di vincolo durante il salvataggio del tipo transazione", eccezione);
-		} catch (Exception eccezione) {
-			log.error("[TipoTransazioneRepository] insert - ERRORE", eccezione);
-			throw new BusinessException("Errore durante il salvataggio del tipo transazione", eccezione);
-		}
-	}
-
-	/** Aggiorna il tipo transazione (gia' modificato dal chiamante) e lo ritorna. */
-	public TipoTransazione update(TipoTransazione tipoTransazione) throws BusinessException {
-		log.debug("[TipoTransazioneRepository] update - START, tipoTransazione={}", tipoTransazione);
-		try {
-			getMapper().update(tipoTransazione);
-			log.debug("[TipoTransazioneRepository] update - OK");
-			return tipoTransazione;
-		} catch (PersistenceException eccezione) {
-			log.error("[TipoTransazioneRepository] update - VINCOLO", eccezione);
-			throw new ViolazioneVincoloException(
-					"Violazione di vincolo durante l'aggiornamento del tipo transazione", eccezione);
-		} catch (Exception eccezione) {
-			log.error("[TipoTransazioneRepository] update - ERRORE", eccezione);
-			throw new BusinessException("Errore durante l'aggiornamento del tipo transazione", eccezione);
-		}
-	}
-
-	/** Elimina il tipo transazione per id. */
-	public void delete(Integer id) throws BusinessException {
-		log.debug("[TipoTransazioneRepository] delete - START, id={}", id);
-		try {
-			getMapper().delete(id);
-			log.debug("[TipoTransazioneRepository] delete - OK");
-		} catch (PersistenceException eccezione) {
-			log.error("[TipoTransazioneRepository] delete - VINCOLO", eccezione);
-			throw new ViolazioneVincoloException(
-					"Violazione di vincolo durante l'eliminazione del tipo transazione", eccezione);
-		} catch (Exception eccezione) {
-			log.error("[TipoTransazioneRepository] delete - ERRORE", eccezione);
-			throw new BusinessException("Errore durante l'eliminazione del tipo transazione", eccezione);
 		}
 	}
 }

@@ -1,46 +1,25 @@
 package exolab.banca.controller.converter;
 
-import java.util.ArrayList;
-import java.util.List;
-
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import exolab.banca.model.Carta;
-import exolab.banca.utility.dto.CartaRequestDTO;
 import exolab.banca.utility.dto.CartaResponseDTO;
 import exolab.banca.utility.errors.BusinessException;
-import exolab.banca.utility.errors.ValidazioneException;
 
 /**
- * Convertitore DTO <-> entity per la Carta. Converter PURO (nessuna SqlSession):
- * copia i campi scalari. Carta non ha FK, quindi nessuno "scheletro" di associazione.
+ * Convertitore entity -> DTO di risposta per la Carta. Converter PURO (nessuna
+ * SqlSession): copia i campi scalari. Carta non ha piu' un CRUD standalone;
+ * l'unico uso residuo e' annidare la carta dentro la risposta del Conto
+ * ({@link ContoConverter}), quindi resta solo la conversione in response.
  *
- * In risposta pin e cvv NON vengono esposti (dati sensibili), come UtenteConverter
- * di Libreria non espone la password.
+ * pin e cvv NON vengono esposti (dati sensibili).
  */
 public class CartaConverter {
 	private static final Logger log = LogManager.getLogger(CartaConverter.class);
 
 	private CartaConverter() {
 		// utility class: solo metodi statici
-	}
-
-	/** DTO di richiesta -> entity. L'id non c'e' in input: in creazione lo genera il DB. */
-	public static Carta convertiRichiestaInCarta(CartaRequestDTO richiestaCartaDTO) throws BusinessException {
-		log.debug("inizio metodo convertiRichiestaInCarta, dto={}", richiestaCartaDTO);
-		if (null == richiestaCartaDTO) {
-			throw new ValidazioneException("Richiesta carta non valorizzata");
-		}
-		Carta cartaEntity = new Carta();
-		// id presente solo in update; in create resta null (l'INSERT lo ignora, useGeneratedKeys)
-		cartaEntity.setId(richiestaCartaDTO.getId());
-		cartaEntity.setNumeroCarta(richiestaCartaDTO.getNumeroCarta());
-		cartaEntity.setPin(richiestaCartaDTO.getPin());
-		cartaEntity.setCvv(richiestaCartaDTO.getCvv());
-		cartaEntity.setDataScadenza(richiestaCartaDTO.getDataScadenza());
-		log.debug("entity convertita: {}", cartaEntity);
-		return cartaEntity;
 	}
 
 	/**
@@ -58,18 +37,5 @@ public class CartaConverter {
 		cartaResponseDTO.setDataScadenza(cartaEntity.getDataScadenza());
 		log.debug("response convertita: {}", cartaResponseDTO);
 		return cartaResponseDTO;
-	}
-
-	/** Converte una lista di entity Carta in lista di CartaResponseDTO. */
-	public static List<CartaResponseDTO> convertiListaInResponse(List<Carta> carteEntity) throws BusinessException {
-		log.debug("inizio metodo convertiListaInResponse");
-		List<CartaResponseDTO> carteResponseDTO = new ArrayList<>();
-		if (null != carteEntity) {
-			for (Carta cartaEntity : carteEntity) {
-				carteResponseDTO.add(convertiCartaInResponse(cartaEntity));
-			}
-		}
-		log.debug("convertite {} carte in response", carteResponseDTO.size());
-		return carteResponseDTO;
 	}
 }
