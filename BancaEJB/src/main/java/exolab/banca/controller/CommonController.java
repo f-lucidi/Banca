@@ -58,8 +58,7 @@ public class CommonController extends SqlSessionHandler {
 		log.debug("inizio metodo getAllRuoli");
 		SqlSession sessione = getSqlSession();
 		try {
-			ruoloController.impostaSessione(sessione);
-			return ruoloController.findAll();
+			return ruoloController.findAll(sessione);
 		} catch (BusinessException eccezione) {
 			log.error("errore di business in getAllRuoli", eccezione);
 			throw eccezione;

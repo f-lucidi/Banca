@@ -12,38 +12,33 @@ import exolab.banca.utility.errors.BusinessException;
 import exolab.banca.utility.errors.EntitaNonTrovataException;
 
 /**
- * Repository dell'entita' Ruolo.
+ * Repository dell'entita' Ruolo (sola lettura).
  *
- * NON gestisce la transazione (di quello si occupa {@link SqlSessionHandler}, che
- * il Controller estende): la SqlSession dell'operazione arriva dal costruttore.
- * Come BaseCrud di Libreria: le SCRITTURE catturano la PersistenceException
- * (violazione di vincolo unico/FK/NOT NULL) -> ViolazioneVincoloException (409),
- * il resto -> BusinessException (500); le LETTURE -> BusinessException (500).
- * Logging sullo stesso schema di BaseCrud (START / OK / VINCOLO / ERRORE).
+ * Classe di soli metodi STATICI: NON possiede la SqlSession. La sessione le arriva
+ * come PARAMETRO da chi ha aperto la transazione (la testa {@link SqlSessionHandler}
+ * / CommonController). Nessuno stato d'istanza, nessun costruttore. La LETTURA mappa
+ * gli errori tecnici -> BusinessException (500).
  */
-public class RuoloRepository {
+public final class RuoloRepository {
 	private static final Logger log = LogManager.getLogger(RuoloRepository.class);
 
-	// sessione dell'operazione in corso, condivisa con il Controller che l'ha aperta
-	private final SqlSession sqlSession;
-
-	public RuoloRepository(SqlSession sqlSession) {
-		this.sqlSession = sqlSession;
+	private RuoloRepository() {
+		// utility class: solo metodi statici, nessuna istanza
 	}
 
-	// recupera il mapper dalla sessione dell'operazione
-	private RuoloMapper getMapper() {
-		return sqlSession.getMapper(RuoloMapper.class);
+	// recupera il mapper dalla sessione passata dal chiamante
+	private static RuoloMapper getMapper(SqlSession sessione) {
+		return sessione.getMapper(RuoloMapper.class);
 	}
 
 	/**
 	 * Lookup per id: se il ruolo non esiste LANCIA EntitaNonTrovataException (404).
 	 * Gli errori tecnici diventano BusinessException (500).
 	 */
-	public Ruolo findById(Integer id) throws BusinessException {
+	public static Ruolo findById(SqlSession sessione, Integer id) throws BusinessException {
 		log.debug("[RuoloRepository] findById - START, id={}", id);
 		try {
-			Ruolo ruolo = getMapper().findById(id);
+			Ruolo ruolo = getMapper(sessione).findById(id);
 			if (null == ruolo) {
 				log.debug("[RuoloRepository] findById - ruolo inesistente con id {}", id);
 				throw new EntitaNonTrovataException("Ruolo non trovato con id " + id);
@@ -59,10 +54,10 @@ public class RuoloRepository {
 	}
 
 	/** Elenco completo. Gli errori tecnici diventano BusinessException (500). */
-	public List<Ruolo> findAll() throws BusinessException {
+	public static List<Ruolo> findAll(SqlSession sessione) throws BusinessException {
 		log.debug("[RuoloRepository] findAll - START");
 		try {
-			return getMapper().findAll();
+			return getMapper(sessione).findAll();
 		} catch (Exception eccezione) {
 			log.error("[RuoloRepository] findAll - ERRORE", eccezione);
 			throw new BusinessException("Errore durante il recupero dei ruoli", eccezione);

@@ -133,7 +133,7 @@ public class UtenteValidation {
 		}
 		try {
 			// esistenza a DB: findById lancia EntitaNonTrovataException se l'id non esiste
-			new RuoloRepository(sqlSession).findById(richiestaUtenteDTO.getRuoloId());
+			RuoloRepository.findById(sqlSession, richiestaUtenteDTO.getRuoloId());
 		} catch (EntitaNonTrovataException eccezione) {
 			errori.add("ruolo inesistente con id " + richiestaUtenteDTO.getRuoloId());
 		}
