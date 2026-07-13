@@ -31,12 +31,6 @@ public interface UtenteApi {
 	@Consumes(MediaType.APPLICATION_JSON)
 	ResponseDTO login(UtenteRequestDTO richiestaUtenteDTO);
 
-	/** POST /api/utenti/getUtenteById  ->  un utente per id (id nel body) */
-	@POST
-	@Path(ApiPaths.UTENTE_BY_ID)
-	@Consumes(MediaType.APPLICATION_JSON)
-	ResponseDTO getById(UtenteRequestDTO richiestaUtenteDTO);
-
 	/** POST /api/utenti/createUtente  ->  crea un nuovo utente (UtenteRequestDTO nel body, senza id) */
 	@POST
 	@Path(ApiPaths.CREATE_UTENTE)

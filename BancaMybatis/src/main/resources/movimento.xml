@@ -21,14 +21,6 @@
 		)
 	</insert>
 
-	<!-- UPDATE della SOLA causale: un movimento e' una scrittura di libro mastro,
-	     importo/conto/tipo/data sono immutabili (cambiarli corromperebbe il saldo). -->
-	<update id="update" parameterType="exolab.banca.model.Movimento">
-		UPDATE movimento SET
-			CAUSALE=#{causale}
-		WHERE ID=#{id}
-	</update>
-
 	<delete id="delete" parameterType="Integer">
 		DELETE FROM movimento WHERE ID = #{id}
 	</delete>
@@ -72,43 +64,6 @@
 			LEFT JOIN carta ca ON c.ID_CARTA = ca.ID
 			JOIN tipo_transazione t ON m.ID_TIPO_TRANSAZIONE = t.ID
 		WHERE m.ID = #{id}
-	</select>
-
-	<select id="findAll" resultMap="movimentoMap">
-		SELECT
-			m.ID AS movimento_ID,
-			m.IMPORTO AS movimento_IMPORTO,
-			m.CAUSALE AS movimento_CAUSALE,
-			m.DATA_MOVIMENTO AS movimento_DATA_MOVIMENTO,
-
-			c.ID AS conto_ID,
-			c.IBAN AS conto_IBAN,
-			c.INTESTATARIO AS conto_INTESTATARIO,
-			c.SALDO AS conto_SALDO,
-			c.DATA_ULTIMO_AGGIORNAMENTO AS conto_DATA_ULTIMO_AGGIORNAMENTO,
-
-			u.ID AS utente_ID,
-			u.NOME AS utente_NOME,
-			u.COGNOME AS utente_COGNOME,
-			u.EMAIL AS utente_EMAIL,
-			u.CF AS utente_CF,
-
-			r.ID AS ruolo_ID,
-			r.DESCRIZIONE AS ruolo_DESCRIZIONE,
-
-			ca.ID AS carta_ID,
-			ca.NUMERO_CARTA AS carta_NUMERO_CARTA,
-			ca.DATA_SCADENZA AS carta_DATA_SCADENZA,
-
-			t.ID AS tipo_ID,
-			t.DESCRIZIONE AS tipo_DESCRIZIONE
-
-		FROM movimento m
-			JOIN conto c ON m.ID_CONTO = c.ID
-			JOIN utente u ON c.ID_UTENTE = u.ID
-			LEFT JOIN ruolo r ON u.ID_RUOLO = r.ID
-			LEFT JOIN carta ca ON c.ID_CARTA = ca.ID
-			JOIN tipo_transazione t ON m.ID_TIPO_TRANSAZIONE = t.ID
 	</select>
 
 	<!-- <id> (non <result>) sugli id delle association: cosi' con carta_ID null

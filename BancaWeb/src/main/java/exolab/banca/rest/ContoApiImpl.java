@@ -47,24 +47,6 @@ public class ContoApiImpl implements ContoApi {
 	}
 
 	@Override
-	public ResponseDTO getById(Integer id) {
-		log.debug("inizio metodo getById in ContoApiImpl, id={}", id);
-		try {
-			ContoResponseDTO contoTrovato = commonController.getConto(id);
-			return CostruttoreRisposta.build(contoTrovato, HttpURLConnection.HTTP_OK);
-		} catch (EntitaNonTrovataException eccezione) {
-			// conto inesistente -> 404 Not Found
-			return CostruttoreRisposta.buildErrore(eccezione.getMessage(), HttpURLConnection.HTTP_NOT_FOUND);
-		} catch (BusinessException eccezione) {
-			return CostruttoreRisposta.buildErrore(eccezione.getMessage(), HttpURLConnection.HTTP_INTERNAL_ERROR);
-		} catch (Exception eccezione) {
-			return CostruttoreRisposta.buildErrore("errore lato server", HttpURLConnection.HTTP_INTERNAL_ERROR);
-		} finally {
-			log.debug("uscita dal metodo getById in ContoApiImpl");
-		}
-	}
-
-	@Override
 	public ResponseDTO create(ContoRequestDTO richiestaContoDTO) {
 		log.debug("inizio metodo create in ContoApiImpl");
 		try {

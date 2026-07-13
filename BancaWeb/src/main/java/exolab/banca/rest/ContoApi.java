@@ -27,11 +27,6 @@ public interface ContoApi {
 	@Path(ApiPaths.ALL_CONTI)
 	ResponseDTO getAll();
 
-	/** GET /api/conti/getContoById/{id}  ->  un conto per id */
-	@GET
-	@Path(ApiPaths.CONTO_BY_ID + "/{id}")
-	ResponseDTO getById(@PathParam("id") Integer id);
-
 	/** POST /api/conti/createConto  ->  crea un nuovo conto (ContoRequestDTO nel body, senza id/saldo) */
 	@POST
 	@Path(ApiPaths.CREATE_CONTO)

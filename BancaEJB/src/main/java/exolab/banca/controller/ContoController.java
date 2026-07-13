@@ -49,21 +49,6 @@ public class ContoController extends SqlSessionHandler {
 	}
 
 	/**
-	 * Lookup per id. Il ContoRepository lancia EntitaNonTrovataException (404) se l'id
-	 * non esiste.
-	 */
-	public ContoResponseDTO findById(Integer id) throws BusinessException {
-		log.debug("inizio metodo findById, id={}", id);
-		try {
-			Conto contoTrovato = new ContoRepository(getSqlSession()).findById(id);
-			log.debug("trovato {}", contoTrovato);
-			return ContoConverter.convertiContoInResponse(contoTrovato);
-		} finally {
-			log.debug("uscita dal metodo findById");
-		}
-	}
-
-	/**
 	 * Inserisce un nuovo conto dal DTO. Valida (strutturale + sostanziale utente/carta),
 	 * converte, valorizza la dataUltimoAggiornamento (server) e delega l'INSERT (saldo a
 	 * 0 dal DB), poi RICARICA con utente/carta annidati; il commit lo fa la testa. FK

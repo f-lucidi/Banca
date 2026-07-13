@@ -43,17 +43,6 @@ public class UtenteController extends SqlSessionHandler {
 	 * Lookup per id. L'UtenteRepository lancia EntitaNonTrovataException (404) se l'id
 	 * non esiste.
 	 */
-	public UtenteResponseDTO findById(Integer id) throws BusinessException {
-		log.debug("inizio metodo findById, id={}", id);
-		try {
-			Utente utenteTrovato = new UtenteRepository(getSqlSession()).findById(id);
-			log.debug("trovato {}", utenteTrovato);
-			return UtenteConverter.convertiUtenteInResponse(utenteTrovato);
-		} finally {
-			log.debug("uscita dal metodo findById");
-		}
-	}
-
 	/**
 	 * Login: valida la presenza delle credenziali, legge l'utente per email, poi delega
 	 * la congruenza (utente esistente + password corretta); entrambe lanciano

@@ -112,24 +112,6 @@ public class CommonController extends SqlSessionHandler {
 		}
 	}
 
-	public UtenteResponseDTO getUtente(Integer id) throws BusinessException {
-		log.debug("inizio metodo getUtente, id={}", id);
-		SqlSession sessione = getSqlSession();
-		try {
-			utenteController.impostaSessione(sessione);
-			return utenteController.findById(id);
-		} catch (BusinessException eccezione) {
-			log.error("errore di business in getUtente", eccezione);
-			throw eccezione;
-		} catch (Exception eccezione) {
-			log.error("errore inatteso in getUtente", eccezione);
-			throw new BusinessException("Errore durante l'operazione getUtente", eccezione);
-		} finally {
-			chiudiInSicurezza();
-			log.debug("uscita dal metodo getUtente");
-		}
-	}
-
 	public UtenteResponseDTO login(String email, String password) throws BusinessException {
 		log.debug("inizio metodo login, email={}", email);
 		SqlSession sessione = getSqlSession();
@@ -233,24 +215,6 @@ public class CommonController extends SqlSessionHandler {
 		}
 	}
 
-	public ContoResponseDTO getConto(Integer id) throws BusinessException {
-		log.debug("inizio metodo getConto, id={}", id);
-		SqlSession sessione = getSqlSession();
-		try {
-			contoController.impostaSessione(sessione);
-			return contoController.findById(id);
-		} catch (BusinessException eccezione) {
-			log.error("errore di business in getConto", eccezione);
-			throw eccezione;
-		} catch (Exception eccezione) {
-			log.error("errore inatteso in getConto", eccezione);
-			throw new BusinessException("Errore durante l'operazione getConto", eccezione);
-		} finally {
-			chiudiInSicurezza();
-			log.debug("uscita dal metodo getConto");
-		}
-	}
-
 	public ContoResponseDTO creaConto(ContoRequestDTO richiestaContoDTO) throws BusinessException {
 		log.debug("inizio metodo creaConto");
 		SqlSession sessione = getSqlSession();
@@ -318,42 +282,6 @@ public class CommonController extends SqlSessionHandler {
 
 	// ═════════════════════════════════════════ MOVIMENTO ═════════════════════════════════════════
 
-	public List<MovimentoResponseDTO> getAllMovimenti() throws BusinessException {
-		log.debug("inizio metodo getAllMovimenti");
-		SqlSession sessione = getSqlSession();
-		try {
-			movimentoController.impostaSessione(sessione);
-			return movimentoController.findAll();
-		} catch (BusinessException eccezione) {
-			log.error("errore di business in getAllMovimenti", eccezione);
-			throw eccezione;
-		} catch (Exception eccezione) {
-			log.error("errore inatteso in getAllMovimenti", eccezione);
-			throw new BusinessException("Errore durante l'operazione getAllMovimenti", eccezione);
-		} finally {
-			chiudiInSicurezza();
-			log.debug("uscita dal metodo getAllMovimenti");
-		}
-	}
-
-	public MovimentoResponseDTO getMovimento(Integer id) throws BusinessException {
-		log.debug("inizio metodo getMovimento, id={}", id);
-		SqlSession sessione = getSqlSession();
-		try {
-			movimentoController.impostaSessione(sessione);
-			return movimentoController.findById(id);
-		} catch (BusinessException eccezione) {
-			log.error("errore di business in getMovimento", eccezione);
-			throw eccezione;
-		} catch (Exception eccezione) {
-			log.error("errore inatteso in getMovimento", eccezione);
-			throw new BusinessException("Errore durante l'operazione getMovimento", eccezione);
-		} finally {
-			chiudiInSicurezza();
-			log.debug("uscita dal metodo getMovimento");
-		}
-	}
-
 	/**
 	 * ORCHESTRAZIONE cross-controller: la testa registra il movimento (tentacolo
 	 * Movimento) e poi fa APPLICARE l'effetto sul saldo del conto (tentacolo Conto), sulla
@@ -378,29 +306,6 @@ public class CommonController extends SqlSessionHandler {
 		} finally {
 			chiudiInSicurezza();
 			log.debug("uscita dal metodo creaMovimento");
-		}
-	}
-
-	/** Aggiorna la SOLA causale: non tocca il saldo, quindi un solo tentacolo. */
-	public MovimentoResponseDTO aggiornaMovimento(MovimentoRequestDTO richiestaMovimentoDTO) throws BusinessException {
-		log.debug("inizio metodo aggiornaMovimento");
-		SqlSession sessione = getSqlSession();
-		try {
-			movimentoController.impostaSessione(sessione);
-			MovimentoResponseDTO movimentoAggiornato = movimentoController.aggiornaCausale(richiestaMovimentoDTO);
-			commit();
-			return movimentoAggiornato;
-		} catch (BusinessException eccezione) {
-			log.error("errore di business in aggiornaMovimento, eseguo rollback", eccezione);
-			rollbackSeAttiva("aggiornaMovimento");
-			throw eccezione;
-		} catch (Exception eccezione) {
-			log.error("errore inatteso in aggiornaMovimento, eseguo rollback", eccezione);
-			rollbackSeAttiva("aggiornaMovimento");
-			throw new BusinessException("Errore durante l'operazione aggiornaMovimento", eccezione);
-		} finally {
-			chiudiInSicurezza();
-			log.debug("uscita dal metodo aggiornaMovimento");
 		}
 	}
 

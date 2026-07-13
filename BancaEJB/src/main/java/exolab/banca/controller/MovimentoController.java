@@ -14,7 +14,6 @@ import exolab.banca.crud.MovimentoRepository;
 import exolab.banca.crud.SqlSessionHandler;
 import exolab.banca.model.Movimento;
 import exolab.banca.utility.dto.MovimentoRequestDTO;
-import exolab.banca.utility.dto.MovimentoResponseDTO;
 import exolab.banca.utility.errors.BusinessException;
 import exolab.banca.utility.errors.ValidazioneException;
 
@@ -31,32 +30,6 @@ import exolab.banca.utility.errors.ValidazioneException;
 @Stateful
 public class MovimentoController extends SqlSessionHandler {
 	private static final Logger log = LogManager.getLogger(MovimentoController.class);
-
-	public List<MovimentoResponseDTO> findAll() throws BusinessException {
-		log.debug("inizio metodo findAll");
-		try {
-			List<Movimento> listaMovimenti = new MovimentoRepository(getSqlSession()).findAll();
-			log.debug("trovati {}", listaMovimenti);
-			return MovimentoConverter.convertiListaInResponse(listaMovimenti);
-		} finally {
-			log.debug("uscita dal metodo findAll");
-		}
-	}
-
-	/**
-	 * Lookup per id. Il MovimentoRepository lancia EntitaNonTrovataException (404) se
-	 * l'id non esiste.
-	 */
-	public MovimentoResponseDTO findById(Integer id) throws BusinessException {
-		log.debug("inizio metodo findById, id={}", id);
-		try {
-			Movimento movimentoTrovato = new MovimentoRepository(getSqlSession()).findById(id);
-			log.debug("trovato {}", movimentoTrovato);
-			return MovimentoConverter.convertiMovimentoInResponse(movimentoTrovato);
-		} finally {
-			log.debug("uscita dal metodo findById");
-		}
-	}
 
 	/**
 	 * REGISTRA il movimento (senza toccare il saldo): valida (strutturale + esistenza
@@ -89,35 +62,6 @@ public class MovimentoController extends SqlSessionHandler {
 			return movimentoInserito;
 		} finally {
 			log.debug("uscita dal metodo registra");
-		}
-	}
-
-	/**
-	 * Aggiorna la SOLA causale di un movimento esistente (id + causale nel DTO). Un
-	 * movimento e' una scrittura di libro mastro: importo/conto/tipo/data sono immutabili
-	 * (cambiarli falserebbe il saldo), quindi qui NON si tocca il saldo. Valida, verifica
-	 * l'esistenza (404 se manca), aggiorna, ricarica; il commit lo fa la testa.
-	 */
-	public MovimentoResponseDTO aggiornaCausale(MovimentoRequestDTO richiestaMovimentoDTO) throws BusinessException {
-		log.debug("inizio metodo aggiornaCausale, dto={}", richiestaMovimentoDTO);
-		try {
-			List<String> erroriValidazione = MovimentoValidation.validaMovimentoUpdate(richiestaMovimentoDTO);
-			if (null != erroriValidazione) {
-				throw new ValidazioneException(String.join("; ", erroriValidazione));
-			}
-			MovimentoRepository movimentoRepository = new MovimentoRepository(getSqlSession());
-			// esistenza: se manca lancia EntitaNonTrovataException prima di aggiornare
-			movimentoRepository.findById(richiestaMovimentoDTO.getId());
-			// entity minimale: solo id + causale (l'update SQL tocca la sola CAUSALE)
-			Movimento movimentoDaAggiornare = new Movimento();
-			movimentoDaAggiornare.setId(richiestaMovimentoDTO.getId());
-			movimentoDaAggiornare.setCausale(richiestaMovimentoDTO.getCausale());
-			movimentoRepository.update(movimentoDaAggiornare);
-			Movimento movimentoRicaricato = movimentoRepository.findById(richiestaMovimentoDTO.getId());
-			log.debug("aggiornato {}", movimentoRicaricato);
-			return MovimentoConverter.convertiMovimentoInResponse(movimentoRicaricato);
-		} finally {
-			log.debug("uscita dal metodo aggiornaCausale");
 		}
 	}
 

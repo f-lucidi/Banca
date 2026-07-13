@@ -1,7 +1,5 @@
 package exolab.banca.crud;
 
-import java.util.List;
-
 import org.apache.ibatis.exceptions.PersistenceException;
 import org.apache.ibatis.session.SqlSession;
 import org.apache.logging.log4j.LogManager;
@@ -60,17 +58,6 @@ public class MovimentoRepository {
 		}
 	}
 
-	/** Elenco completo. Gli errori tecnici diventano BusinessException (500). */
-	public List<Movimento> findAll() throws BusinessException {
-		log.debug("[MovimentoRepository] findAll - START");
-		try {
-			return getMapper().findAll();
-		} catch (Exception eccezione) {
-			log.error("[MovimentoRepository] findAll - ERRORE", eccezione);
-			throw new BusinessException("Errore durante il recupero dei movimenti", eccezione);
-		}
-	}
-
 	/**
 	 * Inserisce il movimento e lo ritorna. Con useGeneratedKeys nel mapper XML l'id
 	 * generato viene valorizzato sull'oggetto passato.
@@ -87,23 +74,6 @@ public class MovimentoRepository {
 		} catch (Exception eccezione) {
 			log.error("[MovimentoRepository] insert - ERRORE", eccezione);
 			throw new BusinessException("Errore durante il salvataggio del movimento", eccezione);
-		}
-	}
-
-	/** Aggiorna il movimento (in pratica la sola causale) e lo ritorna. */
-	public Movimento update(Movimento movimento) throws BusinessException {
-		log.debug("[MovimentoRepository] update - START, movimento={}", movimento);
-		try {
-			getMapper().update(movimento);
-			log.debug("[MovimentoRepository] update - OK");
-			return movimento;
-		} catch (PersistenceException eccezione) {
-			log.error("[MovimentoRepository] update - VINCOLO", eccezione);
-			throw new ViolazioneVincoloException("Violazione di vincolo durante l'aggiornamento del movimento",
-					eccezione);
-		} catch (Exception eccezione) {
-			log.error("[MovimentoRepository] update - ERRORE", eccezione);
-			throw new BusinessException("Errore durante l'aggiornamento del movimento", eccezione);
 		}
 	}
 

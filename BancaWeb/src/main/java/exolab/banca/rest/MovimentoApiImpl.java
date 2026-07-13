@@ -1,7 +1,6 @@
 package exolab.banca.rest;
 
 import java.net.HttpURLConnection;
-import java.util.List;
 
 import javax.ejb.EJB;
 
@@ -20,7 +19,7 @@ import exolab.banca.utility.errors.ValidazioneException;
 import exolab.banca.utility.errors.ViolazioneVincoloException;
 
 /**
- * Implementazione dell'endpoint dei Movimenti.
+ * Implementazione dell'endpoint dei Movimenti (creazione + eliminazione con storno).
  *
  * Come UtenteApiImpl: gli endpoint parlano DTO e mappano le eccezioni sui codici
  * HTTP: ValidazioneException -> 400, EntitaNonTrovataException -> 404,
@@ -32,39 +31,6 @@ public class MovimentoApiImpl implements MovimentoApi {
 
 	@EJB
 	private CommonController commonController;
-
-	@Override
-	public ResponseDTO getAll() {
-		log.debug("inizio metodo getAll in MovimentoApiImpl");
-		try {
-			List<MovimentoResponseDTO> movimentiTrovati = commonController.getAllMovimenti();
-			return CostruttoreRisposta.build(movimentiTrovati, HttpURLConnection.HTTP_OK);
-		} catch (BusinessException eccezione) {
-			return CostruttoreRisposta.buildErrore(eccezione.getMessage(), HttpURLConnection.HTTP_INTERNAL_ERROR);
-		} catch (Exception eccezione) {
-			return CostruttoreRisposta.buildErrore("errore lato server", HttpURLConnection.HTTP_INTERNAL_ERROR);
-		} finally {
-			log.debug("uscita dal metodo getAll in MovimentoApiImpl");
-		}
-	}
-
-	@Override
-	public ResponseDTO getById(MovimentoRequestDTO richiestaMovimentoDTO) {
-		log.debug("inizio metodo getById in MovimentoApiImpl, id={}", richiestaMovimentoDTO.getId());
-		try {
-			MovimentoResponseDTO movimentoTrovato = commonController.getMovimento(richiestaMovimentoDTO.getId());
-			return CostruttoreRisposta.build(movimentoTrovato, HttpURLConnection.HTTP_OK);
-		} catch (EntitaNonTrovataException eccezione) {
-			// movimento inesistente -> 404 Not Found
-			return CostruttoreRisposta.buildErrore(eccezione.getMessage(), HttpURLConnection.HTTP_NOT_FOUND);
-		} catch (BusinessException eccezione) {
-			return CostruttoreRisposta.buildErrore(eccezione.getMessage(), HttpURLConnection.HTTP_INTERNAL_ERROR);
-		} catch (Exception eccezione) {
-			return CostruttoreRisposta.buildErrore("errore lato server", HttpURLConnection.HTTP_INTERNAL_ERROR);
-		} finally {
-			log.debug("uscita dal metodo getById in MovimentoApiImpl");
-		}
-	}
 
 	@Override
 	public ResponseDTO create(MovimentoRequestDTO richiestaMovimentoDTO) {
@@ -88,27 +54,6 @@ public class MovimentoApiImpl implements MovimentoApi {
 			return CostruttoreRisposta.buildErrore("errore lato server", HttpURLConnection.HTTP_INTERNAL_ERROR);
 		} finally {
 			log.debug("uscita dal metodo create in MovimentoApiImpl");
-		}
-	}
-
-	@Override
-	public ResponseDTO update(MovimentoRequestDTO richiestaMovimentoDTO) {
-		log.debug("inizio metodo update in MovimentoApiImpl");
-		try {
-			MovimentoResponseDTO movimentoAggiornato = commonController.aggiornaMovimento(richiestaMovimentoDTO);
-			return CostruttoreRisposta.build(movimentoAggiornato, HttpURLConnection.HTTP_OK);
-		} catch (EntitaNonTrovataException eccezione) {
-			// movimento inesistente -> 404 Not Found
-			return CostruttoreRisposta.buildErrore(eccezione.getMessage(), HttpURLConnection.HTTP_NOT_FOUND);
-		} catch (ValidazioneException eccezione) {
-			// dati in ingresso non validi -> 400 Bad Request
-			return CostruttoreRisposta.buildErrore(eccezione.getMessage(), HttpURLConnection.HTTP_BAD_REQUEST);
-		} catch (BusinessException eccezione) {
-			return CostruttoreRisposta.buildErrore(eccezione.getMessage(), HttpURLConnection.HTTP_INTERNAL_ERROR);
-		} catch (Exception eccezione) {
-			return CostruttoreRisposta.buildErrore("errore lato server", HttpURLConnection.HTTP_INTERNAL_ERROR);
-		} finally {
-			log.debug("uscita dal metodo update in MovimentoApiImpl");
 		}
 	}
 

@@ -69,24 +69,6 @@ public class UtenteApiImpl implements UtenteApi {
 	}
 
 	@Override
-	public ResponseDTO getById(UtenteRequestDTO richiestaUtenteDTO) {
-		log.debug("inizio metodo getById in UtenteApiImpl, id={}", richiestaUtenteDTO.getId());
-		try {
-			UtenteResponseDTO utenteTrovato = commonController.getUtente(richiestaUtenteDTO.getId());
-			return CostruttoreRisposta.build(utenteTrovato, HttpURLConnection.HTTP_OK);
-		} catch (EntitaNonTrovataException eccezione) {
-			// utente inesistente -> 404 Not Found
-			return CostruttoreRisposta.buildErrore(eccezione.getMessage(), HttpURLConnection.HTTP_NOT_FOUND);
-		} catch (BusinessException eccezione) {
-			return CostruttoreRisposta.buildErrore(eccezione.getMessage(), HttpURLConnection.HTTP_INTERNAL_ERROR);
-		} catch (Exception eccezione) {
-			return CostruttoreRisposta.buildErrore("errore lato server", HttpURLConnection.HTTP_INTERNAL_ERROR);
-		} finally {
-			log.debug("uscita dal metodo getById in UtenteApiImpl");
-		}
-	}
-
-	@Override
 	public ResponseDTO create(UtenteRequestDTO richiestaUtenteDTO) {
 		log.debug("inizio metodo create in UtenteApiImpl");
 		try {
