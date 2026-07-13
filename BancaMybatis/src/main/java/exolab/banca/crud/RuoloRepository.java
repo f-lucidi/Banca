@@ -2,7 +2,6 @@ package exolab.banca.crud;
 
 import java.util.List;
 
-import org.apache.ibatis.exceptions.PersistenceException;
 import org.apache.ibatis.session.SqlSession;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -11,7 +10,6 @@ import exolab.banca.mapper.RuoloMapper;
 import exolab.banca.model.Ruolo;
 import exolab.banca.utility.errors.BusinessException;
 import exolab.banca.utility.errors.EntitaNonTrovataException;
-import exolab.banca.utility.errors.ViolazioneVincoloException;
 
 /**
  * Repository dell'entita' Ruolo.
@@ -68,56 +66,6 @@ public class RuoloRepository {
 		} catch (Exception eccezione) {
 			log.error("[RuoloRepository] findAll - ERRORE", eccezione);
 			throw new BusinessException("Errore durante il recupero dei ruoli", eccezione);
-		}
-	}
-
-	/**
-	 * Inserisce il ruolo e lo ritorna. Con useGeneratedKeys nel mapper XML l'id
-	 * generato viene valorizzato sull'oggetto passato.
-	 */
-	public Ruolo insert(Ruolo ruolo) throws BusinessException {
-		log.debug("[RuoloRepository] insert - START, ruolo={}", ruolo);
-		try {
-			getMapper().insert(ruolo);
-			log.debug("[RuoloRepository] insert - OK");
-			return ruolo;
-		} catch (PersistenceException eccezione) {
-			log.error("[RuoloRepository] insert - VINCOLO", eccezione);
-			throw new ViolazioneVincoloException("Violazione di vincolo durante il salvataggio del ruolo", eccezione);
-		} catch (Exception eccezione) {
-			log.error("[RuoloRepository] insert - ERRORE", eccezione);
-			throw new BusinessException("Errore durante il salvataggio del ruolo", eccezione);
-		}
-	}
-
-	/** Aggiorna il ruolo (gia' modificato dal chiamante) e lo ritorna. */
-	public Ruolo update(Ruolo ruolo) throws BusinessException {
-		log.debug("[RuoloRepository] update - START, ruolo={}", ruolo);
-		try {
-			getMapper().update(ruolo);
-			log.debug("[RuoloRepository] update - OK");
-			return ruolo;
-		} catch (PersistenceException eccezione) {
-			log.error("[RuoloRepository] update - VINCOLO", eccezione);
-			throw new ViolazioneVincoloException("Violazione di vincolo durante l'aggiornamento del ruolo", eccezione);
-		} catch (Exception eccezione) {
-			log.error("[RuoloRepository] update - ERRORE", eccezione);
-			throw new BusinessException("Errore durante l'aggiornamento del ruolo", eccezione);
-		}
-	}
-
-	/** Elimina il ruolo per id. */
-	public void delete(Integer id) throws BusinessException {
-		log.debug("[RuoloRepository] delete - START, id={}", id);
-		try {
-			getMapper().delete(id);
-			log.debug("[RuoloRepository] delete - OK");
-		} catch (PersistenceException eccezione) {
-			log.error("[RuoloRepository] delete - VINCOLO", eccezione);
-			throw new ViolazioneVincoloException("Violazione di vincolo durante l'eliminazione del ruolo", eccezione);
-		} catch (Exception eccezione) {
-			log.error("[RuoloRepository] delete - ERRORE", eccezione);
-			throw new BusinessException("Errore durante l'eliminazione del ruolo", eccezione);
 		}
 	}
 }
