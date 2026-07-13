@@ -1,0 +1,153 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+  PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!-- namespace = interfaccia mapper collegata a questo XML -->
+<mapper namespace="exolab.banca.mapper.MovimentoMapper">
+
+	<!-- useGeneratedKeys: ID e' IDENTITY sul db. DUE FK obbligatorie: #{conto.id} e
+	     #{tipoTransazione.id} (il converter crea sempre gli scheletri). DATA_MOVIMENTO
+	     arriva gia' valorizzata dal server (LocalDateTime); LocalDateTime <-> DATE
+	     gestito da MyBatis 3.5.x. IMPORTO e' sempre positivo (il segno lo decide il tipo). -->
+	<insert id="insert" parameterType="exolab.banca.model.Movimento" useGeneratedKeys="true" keyProperty="id" keyColumn="ID">
+		INSERT INTO movimento (ID_CONTO, IMPORTO, CAUSALE, DATA_MOVIMENTO, ID_TIPO_TRANSAZIONE)
+		VALUES(
+			#{conto.id},
+			#{importo},
+			#{causale},
+			#{dataMovimento},
+			#{tipoTransazione.id}
+		)
+	</insert>
+
+	<!-- UPDATE della SOLA causale: un movimento e' una scrittura di libro mastro,
+	     importo/conto/tipo/data sono immutabili (cambiarli corromperebbe il saldo). -->
+	<update id="update" parameterType="exolab.banca.model.Movimento">
+		UPDATE movimento SET
+			CAUSALE=#{causale}
+		WHERE ID=#{id}
+	</update>
+
+	<delete id="delete" parameterType="Integer">
+		DELETE FROM movimento WHERE ID = #{id}
+	</delete>
+
+	<!-- JOIN movimento -> conto -> utente -> ruolo (association ANNIDATA) e conto ->
+	     carta, piu' movimento -> tipoTransazione. Stesso stile deep-join di conto.xml.
+	     Alias di tabella SENZA 'AS' (Oracle). Password/pin/cvv NON selezionati. -->
+	<select id="findById" resultMap="movimentoMap" parameterType="Integer">
+		SELECT
+			m.ID AS movimento_ID,
+			m.IMPORTO AS movimento_IMPORTO,
+			m.CAUSALE AS movimento_CAUSALE,
+			m.DATA_MOVIMENTO AS movimento_DATA_MOVIMENTO,
+
+			c.ID AS conto_ID,
+			c.IBAN AS conto_IBAN,
+			c.INTESTATARIO AS conto_INTESTATARIO,
+			c.SALDO AS conto_SALDO,
+			c.DATA_ULTIMO_AGGIORNAMENTO AS conto_DATA_ULTIMO_AGGIORNAMENTO,
+
+			u.ID AS utente_ID,
+			u.NOME AS utente_NOME,
+			u.COGNOME AS utente_COGNOME,
+			u.EMAIL AS utente_EMAIL,
+			u.CF AS utente_CF,
+
+			r.ID AS ruolo_ID,
+			r.DESCRIZIONE AS ruolo_DESCRIZIONE,
+
+			ca.ID AS carta_ID,
+			ca.NUMERO_CARTA AS carta_NUMERO_CARTA,
+			ca.DATA_SCADENZA AS carta_DATA_SCADENZA,
+
+			t.ID AS tipo_ID,
+			t.DESCRIZIONE AS tipo_DESCRIZIONE
+
+		FROM movimento m
+			JOIN conto c ON m.ID_CONTO = c.ID
+			JOIN utente u ON c.ID_UTENTE = u.ID
+			LEFT JOIN ruolo r ON u.ID_RUOLO = r.ID
+			LEFT JOIN carta ca ON c.ID_CARTA = ca.ID
+			JOIN tipo_transazione t ON m.ID_TIPO_TRANSAZIONE = t.ID
+		WHERE m.ID = #{id}
+	</select>
+
+	<select id="findAll" resultMap="movimentoMap">
+		SELECT
+			m.ID AS movimento_ID,
+			m.IMPORTO AS movimento_IMPORTO,
+			m.CAUSALE AS movimento_CAUSALE,
+			m.DATA_MOVIMENTO AS movimento_DATA_MOVIMENTO,
+
+			c.ID AS conto_ID,
+			c.IBAN AS conto_IBAN,
+			c.INTESTATARIO AS conto_INTESTATARIO,
+			c.SALDO AS conto_SALDO,
+			c.DATA_ULTIMO_AGGIORNAMENTO AS conto_DATA_ULTIMO_AGGIORNAMENTO,
+
+			u.ID AS utente_ID,
+			u.NOME AS utente_NOME,
+			u.COGNOME AS utente_COGNOME,
+			u.EMAIL AS utente_EMAIL,
+			u.CF AS utente_CF,
+
+			r.ID AS ruolo_ID,
+			r.DESCRIZIONE AS ruolo_DESCRIZIONE,
+
+			ca.ID AS carta_ID,
+			ca.NUMERO_CARTA AS carta_NUMERO_CARTA,
+			ca.DATA_SCADENZA AS carta_DATA_SCADENZA,
+
+			t.ID AS tipo_ID,
+			t.DESCRIZIONE AS tipo_DESCRIZIONE
+
+		FROM movimento m
+			JOIN conto c ON m.ID_CONTO = c.ID
+			JOIN utente u ON c.ID_UTENTE = u.ID
+			LEFT JOIN ruolo r ON u.ID_RUOLO = r.ID
+			LEFT JOIN carta ca ON c.ID_CARTA = ca.ID
+			JOIN tipo_transazione t ON m.ID_TIPO_TRANSAZIONE = t.ID
+	</select>
+
+	<!-- <id> (non <result>) sugli id delle association: cosi' con carta_ID null
+	     (LEFT JOIN senza match) MyBatis lascia l'association carta a null invece di
+	     creare una Carta vuota. conto, utente e tipoTransazione sono sempre presenti (JOIN). -->
+	<resultMap id="movimentoMap" type="exolab.banca.model.Movimento">
+		<id property="id" column="movimento_ID" />
+		<result property="importo" column="movimento_IMPORTO" />
+		<result property="causale" column="movimento_CAUSALE" />
+		<result property="dataMovimento" column="movimento_DATA_MOVIMENTO" />
+
+		<association property="conto" javaType="exolab.banca.model.Conto">
+			<id property="id" column="conto_ID" />
+			<result property="iban" column="conto_IBAN" />
+			<result property="intestatario" column="conto_INTESTATARIO" />
+			<result property="saldo" column="conto_SALDO" />
+			<result property="dataUltimoAggiornamento" column="conto_DATA_ULTIMO_AGGIORNAMENTO" />
+			<association property="utente" javaType="exolab.banca.model.Utente">
+				<id property="id" column="utente_ID" />
+				<result property="nome" column="utente_NOME" />
+				<result property="cognome" column="utente_COGNOME" />
+				<result property="email" column="utente_EMAIL" />
+				<result property="cf" column="utente_CF" />
+				<association property="ruolo" javaType="exolab.banca.model.Ruolo">
+					<id property="id" column="ruolo_ID" />
+					<result property="descrizione" column="ruolo_DESCRIZIONE" />
+				</association>
+			</association>
+			<association property="carta" javaType="exolab.banca.model.Carta">
+				<id property="id" column="carta_ID" />
+				<result property="numeroCarta" column="carta_NUMERO_CARTA" />
+				<result property="dataScadenza" column="carta_DATA_SCADENZA" />
+			</association>
+		</association>
+
+		<association property="tipoTransazione" javaType="exolab.banca.model.TipoTransazione">
+			<id property="id" column="tipo_ID" />
+			<result property="descrizione" column="tipo_DESCRIZIONE" />
+		</association>
+	</resultMap>
+
+</mapper>

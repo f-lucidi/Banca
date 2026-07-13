@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Configurazione del classloading dell'EAR su WildFly.
+
+  Scopo: escludere il sottosistema "logging" di WildFly per questo deployment,
+  cosi' i log NON vengono intercettati/ridiretti dal server e a comandare e'
+  il nostro Log4j 2 (i JAR log4j-api/log4j-core in lib/ + il file log4j2.xml).
+  Senza questa esclusione, la nostra configurazione log4j2.xml verrebbe ignorata.
+
+  L'esclusione e' ripetuta sul deployment e su ogni sub-deployment (EJB e WAR),
+  perche' ciascun modulo ha il proprio classloader.
+-->
+<jboss-deployment-structure xmlns="urn:jboss:deployment-structure:1.3">
+
+    <!-- i sub-deployment (EJB e WAR) si vedono tra loro -->
+    <ear-subdeployments-isolated>false</ear-subdeployments-isolated>
+
+    <!-- livello EAR -->
+    <deployment>
+        <exclude-subsystems>
+            <subsystem name="logging"/>
+        </exclude-subsystems>
+    </deployment>
+
+    <!-- modulo EJB -->
+    <sub-deployment name="BancaEJB.jar">
+        <exclude-subsystems>
+            <subsystem name="logging"/>
+        </exclude-subsystems>
+    </sub-deployment>
+
+    <!-- modulo WEB -->
+    <sub-deployment name="BancaWeb.war">
+        <exclude-subsystems>
+            <subsystem name="logging"/>
+        </exclude-subsystems>
+    </sub-deployment>
+
+</jboss-deployment-structure>

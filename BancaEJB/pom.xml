@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+	<modelVersion>4.0.0</modelVersion>
+
+	<!-- Eredita configurazione e versioni dal pom comune. -->
+	<parent>
+		<groupId>it.banca</groupId>
+		<artifactId>Banca</artifactId>
+		<version>0.0.1-SNAPSHOT</version>
+	</parent>
+
+	<!-- Modulo di BUSINESS: gli EJB (@Stateless) con la logica e le transazioni
+	     monetarie. packaging=ejb => BancaEJB.jar (archivio di tipo EJB). -->
+	<artifactId>BancaEJB</artifactId>
+	<packaging>ejb</packaging>
+	<name>BancaEJB</name>
+
+	<dependencies>
+		<!-- API JEE (EJB, CDI, transazioni): fornite dal server, scope provided
+		     ereditato dal parent. -->
+		<dependency>
+			<groupId>jakarta.platform</groupId>
+			<artifactId>jakarta.jakartaee-api</artifactId>
+		</dependency>
+
+		<!-- Usa i DTO/costanti condivisi -->
+		<dependency>
+			<groupId>it.banca</groupId>
+			<artifactId>BancaUtility</artifactId>
+		</dependency>
+
+		<!-- Chiama lo strato di persistenza (crud/mapper/SqlMapFactory) -->
+		<dependency>
+			<groupId>it.banca</groupId>
+			<artifactId>BancaMybatis</artifactId>
+		</dependency>
+
+		<!-- Solo API di log; il core lo mette l'EAR in lib/ -->
+		<dependency>
+			<groupId>org.apache.logging.log4j</groupId>
+			<artifactId>log4j-api</artifactId>
+			<scope>provided</scope>
+		</dependency>
+	</dependencies>
+
+	<!-- Attiva il plugin che impacchetta l'EJB (versione/config ereditate
+	     dal pluginManagement del parent). -->
+	<build>
+		<plugins>
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-ejb-plugin</artifactId>
+			</plugin>
+		</plugins>
+	</build>
+</project>

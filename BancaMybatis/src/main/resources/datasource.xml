@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE configuration
+  PUBLIC "-//mybatis.org//DTD Config 3.0//EN"
+  "http://mybatis.org/dtd/mybatis-3-config.dtd">
+
+<configuration>
+
+	<environments default="development">
+		<environment id="development">
+			<!-- JDBC = la transazione la demarca MyBatis via commit/rollback della connessione
+			     (quello che fa SqlMapFactory). Il datasource e' non-JTA, quindi il container
+			     NON gestisce la transazione: la gestiamo noi, come il RESOURCE_LOCAL di Libreria. -->
+			<transactionManager type="JDBC" />
+			<!-- JNDI = la connessione arriva dal datasource definito in WildFly (standalone.xml).
+			     Datasource Oracle non-JTA dedicato a Banca (java:/BancaDS, pool BancaDS):
+			     driver e credenziali (user banca) li fornisce il container, non stanno qui. -->
+			<dataSource type="JNDI">
+				<property name="data_source" value="java:/BancaDS" />
+			</dataSource>
+		</environment>
+	</environments>
+
+	<mappers>
+		<mapper resource="ruolo.xml" />
+		<mapper resource="tipoTransazione.xml" />
+		<mapper resource="utente.xml" />
+		<mapper resource="carta.xml" />
+		<mapper resource="conto.xml" />
+		<mapper resource="movimento.xml" />
+	</mappers>
+
+</configuration>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  ejb-jar.xml - descrittore del modulo EJB (EJB 3.2).
+  Con gli EJB ad annotazioni (@Stateless, @Stateful) questo file e' quasi
+  vuoto: serve solo a marcare il jar come modulo EJB. Diventa utile per
+  configurazioni dichiarative avanzate (interceptor, security, ecc.).
+-->
+<ejb-jar xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xmlns="http://xmlns.jcp.org/xml/ns/javaee"
+	xsi:schemaLocation="http://xmlns.jcp.org/xml/ns/javaee http://xmlns.jcp.org/xml/ns/javaee/ejb-jar_3_2.xsd"
+	version="3.2">
+	<display-name>BancaEJB</display-name>
+</ejb-jar>

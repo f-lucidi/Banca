@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+	<modelVersion>4.0.0</modelVersion>
+
+	<!-- Eredita configurazione e versioni dal pom comune. -->
+	<parent>
+		<groupId>it.banca</groupId>
+		<artifactId>Banca</artifactId>
+		<version>0.0.1-SNAPSHOT</version>
+	</parent>
+
+	<!-- Modulo di ASSEMBLAGGIO: raccoglie i moduli e produce l'archivio .ear
+	     deployabile su WildFly. packaging=ear => BancaEAR.ear. -->
+	<artifactId>BancaEAR</artifactId>
+	<packaging>ear</packaging>
+	<name>BancaEAR</name>
+
+	<!-- DEPENDENCIES: elenca cosa deve finire nell'EAR. Il plugin decide DOVE
+	     metterlo (modulo vs libreria in lib/) in base alla config sotto. -->
+	<dependencies>
+		<!-- Sotto-deployment eseguibili dell'EAR -->
+		<dependency>
+			<groupId>it.banca</groupId>
+			<artifactId>BancaEJB</artifactId>
+			<type>ejb</type>
+		</dependency>
+		<dependency>
+			<groupId>it.banca</groupId>
+			<artifactId>BancaWeb</artifactId>
+			<type>war</type>
+		</dependency>
+
+		<!-- Utility e Mybatis viaggiano come librerie condivise in lib/,
+		     visibili sia all'EJB sia alla WAR. -->
+		<dependency>
+			<groupId>it.banca</groupId>
+			<artifactId>BancaUtility</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>it.banca</groupId>
+			<artifactId>BancaMybatis</artifactId>
+		</dependency>
+
+		<!-- Log4j 2 impacchettato in lib/ dell'EAR: e' l'UNICO punto dove
+		     api+core vengono realmente inclusi (nei moduli erano provided),
+		     cosi' tutti i sub-deployment condividono la stessa libreria. -->
+		<dependency>
+			<groupId>org.apache.logging.log4j</groupId>
+			<artifactId>log4j-api</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>org.apache.logging.log4j</groupId>
+			<artifactId>log4j-core</artifactId>
+		</dependency>
+	</dependencies>
+
+	<build>
+		<!-- Nome fisso dell'archivio: BancaEAR.ear (senza la versione nel nome) -->
+		<finalName>BancaEAR</finalName>
+		<plugins>
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-ear-plugin</artifactId>
+				<configuration>
+					<!-- Versione della specifica dell'application.xml (Java EE 8) -->
+					<version>8</version>
+					<!-- Non generare l'application.xml: usiamo quello scritto a mano
+					     in src/main/application/META-INF/application.xml -->
+					<generateApplicationXml>false</generateApplicationXml>
+					<!-- Cartella dove finiscono le librerie (jar non-modulo) -->
+					<defaultLibBundleDir>lib</defaultLibBundleDir>
+
+					<!-- MODULES: dice al plugin come trattare ogni artefatto -->
+					<modules>
+						<!-- modulo EJB (sotto-deployment). bundleFileName: nome del file
+						     dentro l'EAR, deve combaciare con quello citato in application.xml
+						     (BancaEJB.jar), altrimenti il default include groupId+versione. -->
+						<ejbModule>
+							<groupId>it.banca</groupId>
+							<artifactId>BancaEJB</artifactId>
+							<bundleFileName>BancaEJB.jar</bundleFileName>
+						</ejbModule>
+						<!-- modulo WEB (sotto-deployment) con la sua context-root -->
+						<webModule>
+							<groupId>it.banca</groupId>
+							<artifactId>BancaWeb</artifactId>
+							<contextRoot>/banca</contextRoot>
+							<bundleFileName>BancaWeb.war</bundleFileName>
+						</webModule>
+						<!-- Utility e Mybatis: NON moduli eseguibili ma librerie in lib/ -->
+						<jarModule>
+							<groupId>it.banca</groupId>
+							<artifactId>BancaUtility</artifactId>
+							<bundleDir>lib</bundleDir>
+						</jarModule>
+						<jarModule>
+							<groupId>it.banca</groupId>
+							<artifactId>BancaMybatis</artifactId>
+							<bundleDir>lib</bundleDir>
+						</jarModule>
+					</modules>
+				</configuration>
+			</plugin>
+		</plugins>
+	</build>
+</project>

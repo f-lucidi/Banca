@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Configurazione Log4j 2 dell'applicazione Banca.
+
+  Cosa fa:
+    - scrive i log SIA su console SIA su file rotante (banca.log)
+    - il file finisce nella cartella log standard di WildFly (jboss.server.log.dir),
+      di solito: <WILDFLY>/standalone/log/banca.log
+    - ruota il file ogni giorno e ogni 10 MB, tenendo le ultime 10 copie compresse
+    - livello DEBUG per il nostro codice (it.banca), INFO per tutto il resto
+
+  Come cambiare la verbosita': modifica gli attributi "level" qui sotto.
+  In produzione conviene portare it.banca a "info" per silenziare l'entry/exit.
+
+  status="WARN" riguarda i log INTERNI di Log4j stesso (utile se qualcosa non va).
+-->
+<Configuration status="WARN">
+
+    <Properties>
+        <!-- formato riga: ora | livello | classe.metodo:riga | messaggio -->
+        <Property name="LOG_PATTERN">%d{HH:mm:ss.SSS} %-5level %logger{1}.%M:%L - %msg%n</Property>
+        <Property name="LOG_DIR">${sys:jboss.server.log.dir}</Property>
+    </Properties>
+
+    <Appenders>
+        <!-- 1) Console -->
+        <Console name="Console" target="SYSTEM_OUT">
+            <PatternLayout pattern="${LOG_PATTERN}"/>
+        </Console>
+
+        <!-- 2) File rotante -->
+        <RollingFile name="File"
+                     fileName="${LOG_DIR}/banca.log"
+                     filePattern="${LOG_DIR}/banca-%d{yyyy-MM-dd}-%i.log.gz">
+            <PatternLayout pattern="${LOG_PATTERN}"/>
+            <Policies>
+                <!-- nuova rotazione a ogni cambio giorno... -->
+                <TimeBasedTriggeringPolicy/>
+                <!-- ...e comunque quando il file supera i 10 MB -->
+                <SizeBasedTriggeringPolicy size="10 MB"/>
+            </Policies>
+            <!-- conserva al massimo 10 file storici -->
+            <DefaultRolloverStrategy max="10"/>
+        </RollingFile>
+    </Appenders>
+
+    <Loggers>
+        <!-- il NOSTRO codice: DEBUG, scritto su console e file.
+             additivity="false" = non ripeti il messaggio anche nel Root logger -->
+        <Logger name="exolab.banca" level="debug" additivity="false">
+            <AppenderRef ref="Console"/>
+            <AppenderRef ref="File"/>
+        </Logger>
+
+        <!-- tutto il resto (librerie, server): solo INFO su console -->
+        <Root level="info">
+            <AppenderRef ref="Console"/>
+        </Root>
+    </Loggers>
+
+</Configuration>

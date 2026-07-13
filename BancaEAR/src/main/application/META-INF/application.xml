@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  application.xml - descrittore dell'EAR (Java EE 8).
+  Elenca i MODULI eseguibili contenuti nell'archivio e dove trovarli.
+  E' scritto a mano (nel pom: generateApplicationXml=false), quindi e'
+  questo file a comandare, non quello generato dal plugin.
+-->
+<application xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xmlns="http://xmlns.jcp.org/xml/ns/javaee"
+	xsi:schemaLocation="http://xmlns.jcp.org/xml/ns/javaee http://xmlns.jcp.org/xml/ns/javaee/application_8.xsd"
+	id="Application_ID" version="8">
+
+	<display-name>Banca</display-name>
+
+	<!-- Modulo EJB: il jar con la logica di business -->
+	<module>
+		<ejb>BancaEJB.jar</ejb>
+	</module>
+
+	<!-- Modulo WEB: la war con gli endpoint REST.
+	     context-root=banca => l'app risponde sotto http://host:8080/banca/... -->
+	<module>
+		<web>
+			<web-uri>BancaWeb.war</web-uri>
+			<context-root>banca</context-root>
+		</web>
+	</module>
+
+	<!-- Cartella delle librerie condivise dentro l'EAR: BancaUtility.jar,
+	     BancaMybatis.jar, log4j, mybatis, ... visibili a tutti i moduli. -->
+	<library-directory>lib</library-directory>
+</application>

@@ -1,0 +1,109 @@
+package exolab.banca.controller.converter;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+
+import exolab.banca.model.Conto;
+import exolab.banca.model.Movimento;
+import exolab.banca.model.TipoTransazione;
+import exolab.banca.utility.dto.MovimentoRequestDTO;
+import exolab.banca.utility.dto.MovimentoResponseDTO;
+import exolab.banca.utility.dto.TipoTransazioneResponseDTO;
+import exolab.banca.utility.errors.BusinessException;
+import exolab.banca.utility.errors.ValidazioneException;
+
+/**
+ * Convertitore DTO <-> entity per il Movimento. Converter PURO (nessuna SqlSession).
+ *
+ * In ingresso valorizza le FK come "scheletri" (solo id): conto e tipoTransazione.
+ * NON imposta dataMovimento: la decide il server (il controller la mette all'insert),
+ * ne' l'importo con segno (in entity l'importo resta positivo, il segno lo applica
+ * CalcoloSaldo al saldo).
+ *
+ * In risposta RIUSA {@link ContoConverter} per il conto annidato (con utente e carta)
+ * e annida il tipoTransazione come DTO (id + descrizione), come UtenteConverter annida il ruolo.
+ */
+public class MovimentoConverter {
+	private static final Logger log = LogManager.getLogger(MovimentoConverter.class);
+
+	private MovimentoConverter() {
+		// utility class: solo metodi statici
+	}
+
+	/** DTO di richiesta -> entity "scheletro" (conto/tipoTransazione con solo id). */
+	public static Movimento convertiRichiestaInMovimento(MovimentoRequestDTO richiestaMovimentoDTO)
+			throws BusinessException {
+		log.debug("inizio metodo convertiRichiestaInMovimento, dto={}", richiestaMovimentoDTO);
+		if (null == richiestaMovimentoDTO) {
+			throw new ValidazioneException("Richiesta movimento non valorizzata");
+		}
+		Movimento movimentoEntity = new Movimento();
+		// id presente solo in update; in create resta null (l'INSERT lo ignora, useGeneratedKeys)
+		movimentoEntity.setId(richiestaMovimentoDTO.getId());
+		movimentoEntity.setImporto(richiestaMovimentoDTO.getImporto());
+		movimentoEntity.setCausale(richiestaMovimentoDTO.getCausale());
+		// dataMovimento NON impostata qui: la mette il server all'insert (LocalDateTime.now())
+
+		// conto come scheletro: solo id (obbligatorio)
+		Conto contoScheletro = new Conto();
+		contoScheletro.setId(richiestaMovimentoDTO.getIdConto());
+		movimentoEntity.setConto(contoScheletro);
+
+		// tipoTransazione come scheletro: solo id (obbligatorio)
+		TipoTransazione tipoScheletro = new TipoTransazione();
+		tipoScheletro.setId(richiestaMovimentoDTO.getIdTipoTransazione());
+		movimentoEntity.setTipoTransazione(tipoScheletro);
+
+		log.debug("entity convertita: {}", movimentoEntity);
+		return movimentoEntity;
+	}
+
+	/**
+	 * Entity -> DTO di risposta: scalari + conto e tipoTransazione annidati. Il conto
+	 * riusa ContoConverter (utente con ruolo, carta); il tipoTransazione si annida qui
+	 * (lookup semplice), come UtenteConverter fa con il ruolo.
+	 */
+	public static MovimentoResponseDTO convertiMovimentoInResponse(Movimento movimentoEntity) throws BusinessException {
+		log.debug("inizio metodo convertiMovimentoInResponse, entity={}", movimentoEntity);
+		if (null == movimentoEntity) {
+			throw new BusinessException("Movimento da convertire non valorizzato");
+		}
+		MovimentoResponseDTO movimentoResponseDTO = new MovimentoResponseDTO();
+		movimentoResponseDTO.setId(movimentoEntity.getId());
+		movimentoResponseDTO.setImporto(movimentoEntity.getImporto());
+		movimentoResponseDTO.setCausale(movimentoEntity.getCausale());
+		movimentoResponseDTO.setDataMovimento(movimentoEntity.getDataMovimento());
+
+		// conto annidato (sempre presente): riuso ContoConverter (utente con ruolo + carta)
+		if (null != movimentoEntity.getConto()) {
+			movimentoResponseDTO.setConto(ContoConverter.convertiContoInResponse(movimentoEntity.getConto()));
+		}
+		// tipoTransazione annidato (sempre presente): lookup semplice, converto qui
+		if (null != movimentoEntity.getTipoTransazione()) {
+			TipoTransazioneResponseDTO tipoResponseDTO = new TipoTransazioneResponseDTO();
+			tipoResponseDTO.setId(movimentoEntity.getTipoTransazione().getId());
+			tipoResponseDTO.setDescrizione(movimentoEntity.getTipoTransazione().getDescrizione());
+			movimentoResponseDTO.setTipoTransazione(tipoResponseDTO);
+		}
+
+		log.debug("response convertita: {}", movimentoResponseDTO);
+		return movimentoResponseDTO;
+	}
+
+	/** Converte una lista di entity Movimento in lista di MovimentoResponseDTO. */
+	public static List<MovimentoResponseDTO> convertiListaInResponse(List<Movimento> movimentiEntity)
+			throws BusinessException {
+		log.debug("inizio metodo convertiListaInResponse");
+		List<MovimentoResponseDTO> movimentiResponseDTO = new ArrayList<>();
+		if (null != movimentiEntity) {
+			for (Movimento movimentoEntity : movimentiEntity) {
+				movimentiResponseDTO.add(convertiMovimentoInResponse(movimentoEntity));
+			}
+		}
+		log.debug("convertiti {} movimenti in response", movimentiResponseDTO.size());
+		return movimentiResponseDTO;
+	}
+}

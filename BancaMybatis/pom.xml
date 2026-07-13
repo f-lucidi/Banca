@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+	<modelVersion>4.0.0</modelVersion>
+
+	<!-- Eredita configurazione e versioni dal pom comune. -->
+	<parent>
+		<groupId>it.banca</groupId>
+		<artifactId>Banca</artifactId>
+		<version>0.0.1-SNAPSHOT</version>
+	</parent>
+
+	<!-- Modulo di PERSISTENZA: models, mapper (+ XML), crud, SqlMapFactory,
+	     datasource.xml. packaging=jar => BancaMybatis.jar. -->
+	<artifactId>BancaMybatis</artifactId>
+	<packaging>jar</packaging>
+	<name>BancaMybatis</name>
+
+	<dependencies>
+		<!-- Dipende da Utility per usarne DTO/costanti/eccezioni condivise -->
+		<dependency>
+			<groupId>it.banca</groupId>
+			<artifactId>BancaUtility</artifactId>
+		</dependency>
+
+		<!-- MyBatis: gestisce mapper e query. Va nell'app (scope compile). -->
+		<dependency>
+			<groupId>org.mybatis</groupId>
+			<artifactId>mybatis</artifactId>
+		</dependency>
+
+		<!-- Driver Oracle: serve solo se ci si connette via JDBC diretto.
+		     Con il datasource JNDI il driver lo fornisce WildFly; e' incluso
+		     comunque per eventuali test standalone. -->
+		<dependency>
+			<groupId>com.oracle.database.jdbc</groupId>
+			<artifactId>ojdbc11</artifactId>
+		</dependency>
+
+		<!-- Log: solo l'API per compilare i log.debug(...); l'implementazione
+		     (log4j-core) la fornisce l'EAR in lib/, quindi scope=provided. -->
+		<dependency>
+			<groupId>org.apache.logging.log4j</groupId>
+			<artifactId>log4j-api</artifactId>
+			<scope>provided</scope>
+		</dependency>
+	</dependencies>
+</project>

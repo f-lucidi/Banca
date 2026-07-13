@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+  PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!-- nome completo dell'interfaccia che collega java a questo xml -->
+<mapper namespace="exolab.banca.mapper.TipoTransazioneMapper">
+
+	<!-- useGeneratedKeys="true": l'id lo genera il db (colonna ID IDENTITY) -->
+	<insert id="insert" parameterType="exolab.banca.model.TipoTransazione" useGeneratedKeys="true" keyProperty="id" keyColumn="ID">
+		INSERT INTO tipo_transazione (DESCRIZIONE)
+		VALUES(
+			#{descrizione}
+		)
+	</insert>
+
+	<update id="update" parameterType="exolab.banca.model.TipoTransazione">
+
+		UPDATE tipo_transazione
+		SET
+			DESCRIZIONE=#{descrizione}
+		WHERE ID = #{id}
+	</update>
+
+	<delete id="delete" parameterType="Integer">
+
+		DELETE FROM tipo_transazione WHERE ID = #{id}
+
+	</delete>
+
+	<select id="findById" resultMap="tipoTransazioneMap" parameterType="Integer">
+
+			SELECT
+
+			t.ID AS tipo_ID,
+			t.DESCRIZIONE AS tipo_DESCRIZIONE
+
+			FROM tipo_transazione t
+  			WHERE t.ID = #{id}
+
+	</select>
+
+	<select id="findAll" resultMap="tipoTransazioneMap" >
+
+		SELECT
+
+			t.ID AS tipo_ID,
+			t.DESCRIZIONE AS tipo_DESCRIZIONE
+
+			FROM tipo_transazione t
+
+	</select>
+
+<!-- 	"property" = proprieta' nella classe java, "column" = ALIAS scritto nella query -->
+	<resultMap id ="tipoTransazioneMap" type="exolab.banca.model.TipoTransazione">
+		<result property ="id" column ="tipo_ID"/>
+		<result property ="descrizione" column ="tipo_DESCRIZIONE"/>
+<!-- 	TipoTransazione e' una tabella semplice (nessuna relazione): niente collection/association -->
+	</resultMap>
+</mapper>

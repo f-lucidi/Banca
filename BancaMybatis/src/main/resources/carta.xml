@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+  PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!-- namespace = interfaccia mapper collegata a questo XML -->
+<mapper namespace="exolab.banca.mapper.CartaMapper">
+
+	<!-- useGeneratedKeys: ID e' IDENTITY sul db. Tabella semplice: nessuna FK,
+	     quindi nessuna association (come ruolo.xml). LocalDate <-> DATE gestito
+	     nativamente da MyBatis 3.5.x. -->
+	<insert id="insert" parameterType="exolab.banca.model.Carta" useGeneratedKeys="true" keyProperty="id" keyColumn="ID">
+		INSERT INTO carta (NUMERO_CARTA, PIN, CVV, DATA_SCADENZA)
+		VALUES(
+			#{numeroCarta},
+			#{pin},
+			#{cvv},
+			#{dataScadenza}
+		)
+	</insert>
+
+	<update id="update" parameterType="exolab.banca.model.Carta">
+		UPDATE carta SET
+			NUMERO_CARTA=#{numeroCarta},
+			PIN=#{pin},
+			CVV=#{cvv},
+			DATA_SCADENZA=#{dataScadenza}
+		WHERE ID = #{id}
+	</update>
+
+	<delete id="delete" parameterType="Integer">
+		DELETE FROM carta WHERE ID = #{id}
+	</delete>
+
+	<!-- alias di tabella SENZA 'AS' (Oracle non lo accetta sugli alias di tabella);
+	     gli 'AS' sulle colonne sono ok. -->
+	<select id="findById" resultMap="cartaMap" parameterType="Integer">
+		SELECT
+			c.ID AS carta_ID,
+			c.NUMERO_CARTA AS carta_NUMERO_CARTA,
+			c.PIN AS carta_PIN,
+			c.CVV AS carta_CVV,
+			c.DATA_SCADENZA AS carta_DATA_SCADENZA
+		FROM carta c
+		WHERE c.ID = #{id}
+	</select>
+
+	<select id="findAll" resultMap="cartaMap">
+		SELECT
+			c.ID AS carta_ID,
+			c.NUMERO_CARTA AS carta_NUMERO_CARTA,
+			c.PIN AS carta_PIN,
+			c.CVV AS carta_CVV,
+			c.DATA_SCADENZA AS carta_DATA_SCADENZA
+		FROM carta c
+	</select>
+
+	<!-- tabella semplice: solo <result> scalari, nessuna <association>/<collection>. -->
+	<resultMap id="cartaMap" type="exolab.banca.model.Carta">
+		<result property="id" column="carta_ID" />
+		<result property="numeroCarta" column="carta_NUMERO_CARTA" />
+		<result property="pin" column="carta_PIN" />
+		<result property="cvv" column="carta_CVV" />
+		<result property="dataScadenza" column="carta_DATA_SCADENZA" />
+	</resultMap>
+
+</mapper>

@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+	<modelVersion>4.0.0</modelVersion>
+
+	<!-- PARENT: eredita dal pom comune Java 17, encoding e le versioni.
+	     Non serve ripetere qui groupId/version dell'artefatto: li prende dal parent. -->
+	<parent>
+		<groupId>it.banca</groupId>
+		<artifactId>Banca</artifactId>
+		<version>0.0.1-SNAPSHOT</version>
+	</parent>
+
+	<!-- Modulo UTILITY: DTO, costanti ed eccezioni condivise da tutti gli altri.
+	     packaging=jar (default) => produce BancaUtility.jar. -->
+	<artifactId>BancaUtility</artifactId>
+	<packaging>jar</packaging>
+	<name>BancaUtility</name>
+
+	<dependencies>
+		<!-- Solo le API JEE (es. annotazioni, tipi base): niente <version>,
+		     la eredita dal dependencyManagement del parent (scope provided). -->
+		<dependency>
+			<groupId>jakarta.platform</groupId>
+			<artifactId>jakarta.jakartaee-api</artifactId>
+		</dependency>
+
+		<!-- Solo le API di log: le usa CalcoloSaldo. Il core log4j lo mette l'EAR in
+		     lib/, quindi scope=provided (come negli altri moduli). -->
+		<dependency>
+			<groupId>org.apache.logging.log4j</groupId>
+			<artifactId>log4j-api</artifactId>
+			<scope>provided</scope>
+		</dependency>
+	</dependencies>
+</project>

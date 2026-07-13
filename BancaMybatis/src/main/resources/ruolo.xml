@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+  PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!-- questo è il nome dell'interfaccia di riferimento che collega java a questo xml -->
+<mapper namespace="exolab.banca.mapper.RuoloMapper">
+
+	<!-- useGeneratedKeys="true" genera l'id automaticamente (la colonna ID è IDENTITY sul db) -->
+	<!-- "keyProperty" è la proprietà della classe java, "keyColumn" è la colonna corrispettiva sul db -->
+	<insert id="insert" parameterType="exolab.banca.model.Ruolo" useGeneratedKeys="true" keyProperty="id" keyColumn="ID">
+		INSERT INTO ruolo (DESCRIZIONE)
+		VALUES(
+			#{descrizione}
+		)
+	</insert>
+
+	<update id="update" parameterType="exolab.banca.model.Ruolo">
+
+		UPDATE ruolo
+		SET
+			DESCRIZIONE=#{descrizione}
+		WHERE ID = #{id}
+	</update>
+
+	<delete id="delete" parameterType="Integer">
+
+		DELETE FROM ruolo WHERE ID = #{id}
+
+	</delete>
+
+	<select id="findById" resultMap="ruoloMap" parameterType="Integer">
+
+			SELECT
+
+			r.ID AS ruolo_ID,
+			r.DESCRIZIONE AS ruolo_DESCRIZIONE
+
+			FROM ruolo r
+  			WHERE r.ID = #{id}
+
+	</select>
+
+	<select id="findAll" resultMap="ruoloMap" >
+
+		SELECT
+
+			r.ID AS ruolo_ID,
+			r.DESCRIZIONE AS ruolo_DESCRIZIONE
+
+			FROM ruolo r
+
+	</select>
+
+<!-- 	"id" è il nome di questo mapping (se ne possono avere più di uno), "type" è l'oggetto che restituirà questo mapping -->
+<!-- 	"property" è il nome della proprietà nella classe java, column è il nome della colonna o dell'ALIAS scritto nella query -->
+	<resultMap id ="ruoloMap" type="exolab.banca.model.Ruolo">
+		<result property ="id" column ="ruolo_ID"/>
+		<result property ="descrizione" column ="ruolo_DESCRIZIONE"/>
+<!-- 	Ruolo è una tabella semplice (nessuna relazione): niente <collection>/<association> -->
+	</resultMap>
+</mapper>

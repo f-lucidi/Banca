@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+  PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!-- namespace = interfaccia mapper collegata a questo XML -->
+<mapper namespace="exolab.banca.mapper.UtenteMapper">
+
+	<!-- useGeneratedKeys: ID e' IDENTITY sul db. La FK ID_RUOLO (NOT NULL) si scrive
+	     come #{ruolo.id}. Il conto NON e' referenziato da utente: e' CONTO a puntare
+	     all'utente. -->
+	<insert id="insert" parameterType="exolab.banca.model.Utente" useGeneratedKeys="true" keyProperty="id" keyColumn="ID">
+		INSERT INTO utente (NOME, COGNOME, EMAIL, CF, PASSWORD, ID_RUOLO)
+		VALUES(
+			#{nome},
+			#{cognome},
+			#{email},
+			#{cf},
+			#{password},
+			#{ruolo.id}
+		)
+	</insert>
+
+	<!-- la PASSWORD NON viene toccata in update (come Libreria): il cambio password
+	     sara' un'operazione dedicata. Restano aggiornabili gli altri campi. -->
+	<update id="update" parameterType="exolab.banca.model.Utente">
+		UPDATE utente SET
+			NOME=#{nome},
+			COGNOME=#{cognome},
+			EMAIL=#{email},
+			CF=#{cf},
+			ID_RUOLO=#{ruolo.id}
+		WHERE ID=#{id}
+	</update>
+
+	<delete id="delete" parameterType="Integer">
+		DELETE FROM utente WHERE ID = #{id}
+	</delete>
+
+	<!-- LEFT JOIN su ruolo per popolare l'associazione. Alias di tabella SENZA 'AS'
+	     (Oracle non lo accetta sugli alias di tabella); gli 'AS' sulle colonne sono ok. -->
+	<select id="findById" resultMap="utenteMap" parameterType="Integer">
+		SELECT
+			u.ID AS utente_ID,
+			u.NOME AS utente_NOME,
+			u.COGNOME AS utente_COGNOME,
+			u.EMAIL AS utente_EMAIL,
+			u.CF AS utente_CF,
+			u.PASSWORD AS utente_PASSWORD,
+
+			r.ID AS ruolo_ID,
+			r.DESCRIZIONE AS ruolo_DESCRIZIONE
+
+		FROM utente u
+			LEFT JOIN ruolo r ON u.ID_RUOLO = r.ID
+		WHERE u.ID = #{id}
+	</select>
+
+	<select id="findAll" resultMap="utenteMap">
+		SELECT
+			u.ID AS utente_ID,
+			u.NOME AS utente_NOME,
+			u.COGNOME AS utente_COGNOME,
+			u.EMAIL AS utente_EMAIL,
+			u.CF AS utente_CF,
+			u.PASSWORD AS utente_PASSWORD,
+
+			r.ID AS ruolo_ID,
+			r.DESCRIZIONE AS ruolo_DESCRIZIONE
+
+		FROM utente u
+			LEFT JOIN ruolo r ON u.ID_RUOLO = r.ID
+	</select>
+
+	<!-- login: lookup per email. Un solo parametro (String) -> #{email}.
+	     Riusa lo stesso resultMap (quindi carica anche PASSWORD, che serve al
+	     confronto nel controller, e il ruolo via JOIN). EMAIL e' UNIQUE: 0 o 1 riga. -->
+	<select id="findByEmail" resultMap="utenteMap" parameterType="String">
+		SELECT
+			u.ID AS utente_ID,
+			u.NOME AS utente_NOME,
+			u.COGNOME AS utente_COGNOME,
+			u.EMAIL AS utente_EMAIL,
+			u.CF AS utente_CF,
+			u.PASSWORD AS utente_PASSWORD,
+
+			r.ID AS ruolo_ID,
+			r.DESCRIZIONE AS ruolo_DESCRIZIONE
+
+		FROM utente u
+			LEFT JOIN ruolo r ON u.ID_RUOLO = r.ID
+		WHERE u.EMAIL = #{email}
+	</select>
+
+	<!-- scalari diretti + <association> per la FK ID_RUOLO. La password viene
+	     letta nell'entity ma NON viene mai esposta nella response (converter). -->
+	<resultMap id="utenteMap" type="exolab.banca.model.Utente">
+		<result property="id" column="utente_ID" />
+		<result property="nome" column="utente_NOME" />
+		<result property="cognome" column="utente_COGNOME" />
+		<result property="email" column="utente_EMAIL" />
+		<result property="cf" column="utente_CF" />
+		<result property="password" column="utente_PASSWORD" />
+
+		<association property="ruolo" javaType="exolab.banca.model.Ruolo">
+			<result property="id" column="ruolo_ID" />
+			<result property="descrizione" column="ruolo_DESCRIZIONE" />
+		</association>
+	</resultMap>
+
+</mapper>
