@@ -19,6 +19,9 @@ public class ContoResponseDTO {
 	private LocalDateTime dataUltimoAggiornamento;
 	private UtenteResponseDTO utente;
 	private CartaResponseDTO carta;
+	// stato annidato (1 attivo / 2 disattivato): il cliente vede solo i conti attivi,
+	// l'operatore li vede tutti e ci disegna sopra il flag
+	private StatoResponseDTO stato;
 
 	public Integer getId() {
 		return id;
@@ -76,10 +79,18 @@ public class ContoResponseDTO {
 		this.carta = carta;
 	}
 
+	public StatoResponseDTO getStato() {
+		return stato;
+	}
+
+	public void setStato(StatoResponseDTO stato) {
+		this.stato = stato;
+	}
+
 	@Override
 	public String toString() {
 		return "ContoResponseDTO [id=" + id + ", iban=" + iban + ", intestatario=" + intestatario + ", saldo=" + saldo
 				+ ", dataUltimoAggiornamento=" + dataUltimoAggiornamento + ", utente=" + utente + ", carta=" + carta
-				+ "]";
+				+ ", stato=" + stato + "]";
 	}
 }

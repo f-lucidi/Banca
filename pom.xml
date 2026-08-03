@@ -127,31 +127,6 @@
 	     versioni dei plugin che impacchettano ejb/war/ear, cosi' i moduli
 	     figli li usano senza dover ripetere la <version>. -->
 	<build>
-		<pluginManagement>
-			<plugins>
-				<!-- Crea l'archivio EJB (packaging=ejb) -->
-				<plugin>
-					<groupId>org.apache.maven.plugins</groupId>
-					<artifactId>maven-ejb-plugin</artifactId>
-					<version>3.2.1</version>
-					<configuration>
-						<!-- Versione della specifica EJB usata -->
-						<ejbVersion>3.2</ejbVersion>
-					</configuration>
-				</plugin>
-				<!-- Crea l'archivio WAR (packaging=war) -->
-				<plugin>
-					<groupId>org.apache.maven.plugins</groupId>
-					<artifactId>maven-war-plugin</artifactId>
-					<version>3.4.0</version>
-				</plugin>
-				<!-- Crea l'archivio EAR (packaging=ear) -->
-				<plugin>
-					<groupId>org.apache.maven.plugins</groupId>
-					<artifactId>maven-ear-plugin</artifactId>
-					<version>3.3.0</version>
-				</plugin>
-			</plugins>
-		</pluginManagement>
+
 	</build>
 </project>

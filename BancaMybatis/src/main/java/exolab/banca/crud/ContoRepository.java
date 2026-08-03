@@ -10,8 +10,8 @@ import org.apache.logging.log4j.Logger;
 import exolab.banca.mapper.ContoMapper;
 import exolab.banca.model.Conto;
 import exolab.banca.utility.errors.BusinessException;
+import exolab.banca.utility.errors.TipoErrore;
 import exolab.banca.utility.errors.EntitaNonTrovataException;
-import exolab.banca.utility.errors.ViolazioneVincoloException;
 
 /**
  * Repository dell'entita' Conto.
@@ -19,7 +19,7 @@ import exolab.banca.utility.errors.ViolazioneVincoloException;
  * NON possiede la SqlSession: NON e' piu' un campo. La sessione arriva come
  * PARAMETRO ai metodi da chi ha aperto la transazione (la testa CommonController).
  * L'oggetto e' senza stato; lo si istanzia al volo. Le SCRITTURE catturano la
- * PersistenceException (vincolo unico/FK/NOT NULL) -> ViolazioneVincoloException
+ * PersistenceException (vincolo unico/FK/NOT NULL) -> TipoErrore.VIOLAZIONE_VINCOLO
  * (409), il resto -> BusinessException (500); le LETTURE -> BusinessException (500).
  */
 public class ContoRepository {
@@ -52,6 +52,27 @@ public class ContoRepository {
 		}
 	}
 
+	/**
+	 * Lookup per IBAN (serve al bonifico: il destinatario si indica per IBAN). Se il
+	 * conto non esiste LANCIA EntitaNonTrovataException (404), come findById.
+	 */
+	public Conto findByIban(SqlSession sessione, String iban) throws BusinessException {
+		log.debug("[ContoRepository] findByIban - START, iban={}", iban);
+		try {
+			Conto conto = getMapper(sessione).findByIban(iban);
+			if (null == conto) {
+				log.debug("[ContoRepository] findByIban - conto inesistente con iban {}", iban);
+				throw new EntitaNonTrovataException("Conto non trovato con iban " + iban);
+			}
+			return conto;
+		} catch (BusinessException eccezione) {
+			throw eccezione;
+		} catch (Exception eccezione) {
+			log.error("[ContoRepository] findByIban - ERRORE", eccezione);
+			throw new BusinessException("Errore durante il recupero del conto con iban " + iban, eccezione);
+		}
+	}
+
 	/** Elenco completo. Gli errori tecnici diventano BusinessException (500). */
 	public List<Conto> findAll(SqlSession sessione) throws BusinessException {
 		log.debug("[ContoRepository] findAll - START");
@@ -60,6 +81,22 @@ public class ContoRepository {
 		} catch (Exception eccezione) {
 			log.error("[ContoRepository] findAll - ERRORE", eccezione);
 			throw new BusinessException("Errore durante il recupero dei conti", eccezione);
+		}
+	}
+
+	/**
+	 * I conti di UN utente, chiusi compresi. Lista VUOTA se l'utente non ne ha: non e'
+	 * un 404, e non lo e' nemmeno se l'utente non esiste - l'esistenza la verifica il
+	 * controller prima di arrivare qui. Gli errori tecnici diventano BusinessException
+	 * (500).
+	 */
+	public List<Conto> findByUtente(SqlSession sessione, Integer idUtente) throws BusinessException {
+		log.debug("[ContoRepository] findByUtente - START, idUtente={}", idUtente);
+		try {
+			return getMapper(sessione).findByUtente(idUtente);
+		} catch (Exception eccezione) {
+			log.error("[ContoRepository] findByUtente - ERRORE", eccezione);
+			throw new BusinessException("Errore durante il recupero dei conti dell'utente " + idUtente, eccezione);
 		}
 	}
 
@@ -75,7 +112,7 @@ public class ContoRepository {
 			return conto;
 		} catch (PersistenceException eccezione) {
 			log.error("[ContoRepository] insert - VINCOLO", eccezione);
-			throw new ViolazioneVincoloException("Violazione di vincolo durante il salvataggio del conto", eccezione);
+			throw new BusinessException(TipoErrore.VIOLAZIONE_VINCOLO, "Violazione di vincolo durante il salvataggio del conto", eccezione);
 		} catch (Exception eccezione) {
 			log.error("[ContoRepository] insert - ERRORE", eccezione);
 			throw new BusinessException("Errore durante il salvataggio del conto", eccezione);
@@ -91,10 +128,51 @@ public class ContoRepository {
 			return conto;
 		} catch (PersistenceException eccezione) {
 			log.error("[ContoRepository] update - VINCOLO", eccezione);
-			throw new ViolazioneVincoloException("Violazione di vincolo durante l'aggiornamento del conto", eccezione);
+			throw new BusinessException(TipoErrore.VIOLAZIONE_VINCOLO, "Violazione di vincolo durante l'aggiornamento del conto", eccezione);
 		} catch (Exception eccezione) {
 			log.error("[ContoRepository] update - ERRORE", eccezione);
 			throw new BusinessException("Errore durante l'aggiornamento del conto", eccezione);
+		}
+	}
+
+	/**
+	 * Aggiorna il SOLO stato del conto (1 attivo / 2 disattivato). Unico punto in cui
+	 * ID_STATO viene scritto: insert/update lo escludono. Lo usa disattivaConto, che
+	 * disattiva invece di cancellare.
+	 */
+	public void aggiornaStato(SqlSession sessione, Integer id, Integer idStato) throws BusinessException {
+		log.debug("[ContoRepository] aggiornaStato - START, id={}, idStato={}", id, idStato);
+		try {
+			getMapper(sessione).aggiornaStato(id, idStato);
+			log.debug("[ContoRepository] aggiornaStato - OK");
+		} catch (PersistenceException eccezione) {
+			log.error("[ContoRepository] aggiornaStato - VINCOLO", eccezione);
+			throw new BusinessException(TipoErrore.VIOLAZIONE_VINCOLO, "Violazione di vincolo durante l'aggiornamento dello stato del conto",
+					eccezione);
+		} catch (Exception eccezione) {
+			log.error("[ContoRepository] aggiornaStato - ERRORE", eccezione);
+			throw new BusinessException("Errore durante l'aggiornamento dello stato del conto", eccezione);
+		}
+	}
+
+	/**
+	 * Aggiorna lo stato di TUTTI i conti di un utente: cascata di disattivaUtente e
+	 * riattivaUtente. Un solo UPDATE, sulla sessione di chi chiama (quindi nella stessa
+	 * transazione dell'utente): o cambiano stato utente e conti, o non cambia niente.
+	 */
+	public void aggiornaStatoPerUtente(SqlSession sessione, Integer idUtente, Integer idStato)
+			throws BusinessException {
+		log.debug("[ContoRepository] aggiornaStatoPerUtente - START, idUtente={}, idStato={}", idUtente, idStato);
+		try {
+			getMapper(sessione).aggiornaStatoPerUtente(idUtente, idStato);
+			log.debug("[ContoRepository] aggiornaStatoPerUtente - OK");
+		} catch (PersistenceException eccezione) {
+			log.error("[ContoRepository] aggiornaStatoPerUtente - VINCOLO", eccezione);
+			throw new BusinessException(TipoErrore.VIOLAZIONE_VINCOLO, 
+					"Violazione di vincolo durante l'aggiornamento dello stato dei conti dell'utente", eccezione);
+		} catch (Exception eccezione) {
+			log.error("[ContoRepository] aggiornaStatoPerUtente - ERRORE", eccezione);
+			throw new BusinessException("Errore durante l'aggiornamento dello stato dei conti dell'utente", eccezione);
 		}
 	}
 
@@ -110,7 +188,7 @@ public class ContoRepository {
 			log.debug("[ContoRepository] aggiornaSaldo - OK");
 		} catch (PersistenceException eccezione) {
 			log.error("[ContoRepository] aggiornaSaldo - VINCOLO", eccezione);
-			throw new ViolazioneVincoloException("Violazione di vincolo durante l'aggiornamento del saldo del conto",
+			throw new BusinessException(TipoErrore.VIOLAZIONE_VINCOLO, "Violazione di vincolo durante l'aggiornamento del saldo del conto",
 					eccezione);
 		} catch (Exception eccezione) {
 			log.error("[ContoRepository] aggiornaSaldo - ERRORE", eccezione);
@@ -118,18 +196,4 @@ public class ContoRepository {
 		}
 	}
 
-	/** Elimina il conto per id. */
-	public void delete(SqlSession sessione, Integer id) throws BusinessException {
-		log.debug("[ContoRepository] delete - START, id={}", id);
-		try {
-			getMapper(sessione).delete(id);
-			log.debug("[ContoRepository] delete - OK");
-		} catch (PersistenceException eccezione) {
-			log.error("[ContoRepository] delete - VINCOLO", eccezione);
-			throw new ViolazioneVincoloException("Violazione di vincolo durante l'eliminazione del conto", eccezione);
-		} catch (Exception eccezione) {
-			log.error("[ContoRepository] delete - ERRORE", eccezione);
-			throw new BusinessException("Errore durante l'eliminazione del conto", eccezione);
-		}
-	}
 }

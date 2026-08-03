@@ -49,6 +49,28 @@ public class TipoTransazioneRepository {
 		}
 	}
 
+	/**
+	 * Lookup per descrizione: serve al bonifico, che risolve da se' BONIFICO_USCITA e
+	 * BONIFICO_ENTRATA invece di farsi passare gli id dal client. Se il tipo non esiste
+	 * a DB LANCIA EntitaNonTrovataException (tabella di lookup incompleta -> errore).
+	 */
+	public TipoTransazione findByDescrizione(SqlSession sessione, String descrizione) throws BusinessException {
+		log.debug("[TipoTransazioneRepository] findByDescrizione - START, descrizione={}", descrizione);
+		try {
+			TipoTransazione tipoTransazione = getMapper(sessione).findByDescrizione(descrizione);
+			if (null == tipoTransazione) {
+				log.debug("[TipoTransazioneRepository] findByDescrizione - tipo inesistente: {}", descrizione);
+				throw new EntitaNonTrovataException("Tipo transazione non trovato con descrizione " + descrizione);
+			}
+			return tipoTransazione;
+		} catch (BusinessException eccezione) {
+			throw eccezione;
+		} catch (Exception eccezione) {
+			log.error("[TipoTransazioneRepository] findByDescrizione - ERRORE", eccezione);
+			throw new BusinessException("Errore durante il recupero del tipo transazione " + descrizione, eccezione);
+		}
+	}
+
 	/** Elenco completo. Gli errori tecnici diventano BusinessException (500). */
 	public List<TipoTransazione> findAll(SqlSession sessione) throws BusinessException {
 		log.debug("[TipoTransazioneRepository] findAll - START");

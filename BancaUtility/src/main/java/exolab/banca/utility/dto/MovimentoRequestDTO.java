@@ -16,6 +16,20 @@ public class MovimentoRequestDTO {
 	private Double importo;
 	private String causale;
 	private Integer idTipoTransazione;
+	/**
+	 * Email di CHI sta chiamando (la manda il frontend). Identifica il chiamante: il
+	 * suo RUOLO non e' qui e non deve esserci mai - lo rilegge il backend da DB.
+	 * NB: e' un campo di trasporto, il converter verso l'entity lo ignora.
+	 */
+	private String emailChiamante;
+
+	public String getEmailChiamante() {
+		return emailChiamante;
+	}
+
+	public void setEmailChiamante(String emailChiamante) {
+		this.emailChiamante = emailChiamante;
+	}
 
 	public Integer getId() {
 		return id;
@@ -60,6 +74,6 @@ public class MovimentoRequestDTO {
 	@Override
 	public String toString() {
 		return "MovimentoRequestDTO [id=" + id + ", idConto=" + idConto + ", importo=" + importo + ", causale="
-				+ causale + ", idTipoTransazione=" + idTipoTransazione + "]";
+				+ causale + ", idTipoTransazione=" + idTipoTransazione + ", emailChiamante=" + emailChiamante + "]";
 	}
 }

@@ -22,11 +22,13 @@
 
 	<mappers>
 		<mapper resource="ruolo.xml" />
+		<mapper resource="stato.xml" />
 		<mapper resource="tipoTransazione.xml" />
 		<mapper resource="utente.xml" />
 		<mapper resource="carta.xml" />
 		<mapper resource="conto.xml" />
 		<mapper resource="movimento.xml" />
+		<mapper resource="dashboard.xml" />
 	</mappers>
 
 </configuration>

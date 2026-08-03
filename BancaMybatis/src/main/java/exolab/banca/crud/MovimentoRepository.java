@@ -1,5 +1,7 @@
 package exolab.banca.crud;
 
+import java.util.List;
+
 import org.apache.ibatis.exceptions.PersistenceException;
 import org.apache.ibatis.session.SqlSession;
 import org.apache.logging.log4j.LogManager;
@@ -8,8 +10,8 @@ import org.apache.logging.log4j.Logger;
 import exolab.banca.mapper.MovimentoMapper;
 import exolab.banca.model.Movimento;
 import exolab.banca.utility.errors.BusinessException;
+import exolab.banca.utility.errors.TipoErrore;
 import exolab.banca.utility.errors.EntitaNonTrovataException;
-import exolab.banca.utility.errors.ViolazioneVincoloException;
 
 /**
  * Repository dell'entita' Movimento.
@@ -54,6 +56,17 @@ public class MovimentoRepository {
 	 * Inserisce il movimento e lo ritorna. Con useGeneratedKeys nel mapper XML l'id
 	 * generato viene valorizzato sull'oggetto passato.
 	 */
+	/** Elenco completo (estratto conto). Gli errori tecnici diventano BusinessException (500). */
+	public List<Movimento> findAll(SqlSession sessione) throws BusinessException {
+		log.debug("[MovimentoRepository] findAll - START");
+		try {
+			return getMapper(sessione).findAll();
+		} catch (Exception eccezione) {
+			log.error("[MovimentoRepository] findAll - ERRORE", eccezione);
+			throw new BusinessException("Errore durante il recupero dei movimenti", eccezione);
+		}
+	}
+
 	public Movimento insert(SqlSession sessione, Movimento movimento) throws BusinessException {
 		log.debug("[MovimentoRepository] insert - START, movimento={}", movimento);
 		try {
@@ -62,7 +75,7 @@ public class MovimentoRepository {
 			return movimento;
 		} catch (PersistenceException eccezione) {
 			log.error("[MovimentoRepository] insert - VINCOLO", eccezione);
-			throw new ViolazioneVincoloException("Violazione di vincolo durante il salvataggio del movimento", eccezione);
+			throw new BusinessException(TipoErrore.VIOLAZIONE_VINCOLO, "Violazione di vincolo durante il salvataggio del movimento", eccezione);
 		} catch (Exception eccezione) {
 			log.error("[MovimentoRepository] insert - ERRORE", eccezione);
 			throw new BusinessException("Errore durante il salvataggio del movimento", eccezione);
@@ -77,7 +90,7 @@ public class MovimentoRepository {
 			log.debug("[MovimentoRepository] delete - OK");
 		} catch (PersistenceException eccezione) {
 			log.error("[MovimentoRepository] delete - VINCOLO", eccezione);
-			throw new ViolazioneVincoloException("Violazione di vincolo durante l'eliminazione del movimento", eccezione);
+			throw new BusinessException(TipoErrore.VIOLAZIONE_VINCOLO, "Violazione di vincolo durante l'eliminazione del movimento", eccezione);
 		} catch (Exception eccezione) {
 			log.error("[MovimentoRepository] delete - ERRORE", eccezione);
 			throw new BusinessException("Errore durante l'eliminazione del movimento", eccezione);

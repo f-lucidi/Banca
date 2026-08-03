@@ -10,12 +10,13 @@
 	     come #{ruolo.id}. Il conto NON e' referenziato da utente: e' CONTO a puntare
 	     all'utente. -->
 	<insert id="insert" parameterType="exolab.banca.model.Utente" useGeneratedKeys="true" keyProperty="id" keyColumn="ID">
-		INSERT INTO utente (NOME, COGNOME, EMAIL, CF, PASSWORD, ID_RUOLO)
+		INSERT INTO utente (NOME, COGNOME, EMAIL, CF, DATA_NASCITA, PASSWORD, ID_RUOLO)
 		VALUES(
 			#{nome},
 			#{cognome},
 			#{email},
 			#{cf},
+			#{dataNascita},
 			#{password},
 			#{ruolo.id}
 		)
@@ -33,9 +34,14 @@
 		WHERE ID=#{id}
 	</update>
 
-	<delete id="delete" parameterType="Integer">
-		DELETE FROM utente WHERE ID = #{id}
-	</delete>
+	<!-- Aggiorna il SOLO stato: unico punto in cui ID_STATO viene scritto (insert e
+	     update dell'utente lo escludono, come la PASSWORD). Lo usano disattivaUtente e
+	     riattivaUtente. Due parametri scalari -> @Param nel mapper. -->
+	<update id="aggiornaStato">
+		UPDATE utente SET
+			ID_STATO=#{idStato}
+		WHERE ID=#{id}
+	</update>
 
 	<!-- LEFT JOIN su ruolo per popolare l'associazione. Alias di tabella SENZA 'AS'
 	     (Oracle non lo accetta sugli alias di tabella); gli 'AS' sulle colonne sono ok. -->
@@ -46,13 +52,18 @@
 			u.COGNOME AS utente_COGNOME,
 			u.EMAIL AS utente_EMAIL,
 			u.CF AS utente_CF,
+			u.DATA_NASCITA AS utente_DATA_NASCITA,
 			u.PASSWORD AS utente_PASSWORD,
 
 			r.ID AS ruolo_ID,
-			r.DESCRIZIONE AS ruolo_DESCRIZIONE
+			r.DESCRIZIONE AS ruolo_DESCRIZIONE,
+
+			s.ID AS stato_ID,
+			s.DESCRIZIONE_STATO AS stato_DESCRIZIONE_STATO
 
 		FROM utente u
 			LEFT JOIN ruolo r ON u.ID_RUOLO = r.ID
+			LEFT JOIN stato s ON u.ID_STATO = s.ID
 		WHERE u.ID = #{id}
 	</select>
 
@@ -63,13 +74,18 @@
 			u.COGNOME AS utente_COGNOME,
 			u.EMAIL AS utente_EMAIL,
 			u.CF AS utente_CF,
+			u.DATA_NASCITA AS utente_DATA_NASCITA,
 			u.PASSWORD AS utente_PASSWORD,
 
 			r.ID AS ruolo_ID,
-			r.DESCRIZIONE AS ruolo_DESCRIZIONE
+			r.DESCRIZIONE AS ruolo_DESCRIZIONE,
+
+			s.ID AS stato_ID,
+			s.DESCRIZIONE_STATO AS stato_DESCRIZIONE_STATO
 
 		FROM utente u
 			LEFT JOIN ruolo r ON u.ID_RUOLO = r.ID
+			LEFT JOIN stato s ON u.ID_STATO = s.ID
 	</select>
 
 	<!-- login: lookup per email. Un solo parametro (String) -> #{email}.
@@ -82,14 +98,43 @@
 			u.COGNOME AS utente_COGNOME,
 			u.EMAIL AS utente_EMAIL,
 			u.CF AS utente_CF,
+			u.DATA_NASCITA AS utente_DATA_NASCITA,
 			u.PASSWORD AS utente_PASSWORD,
 
 			r.ID AS ruolo_ID,
-			r.DESCRIZIONE AS ruolo_DESCRIZIONE
+			r.DESCRIZIONE AS ruolo_DESCRIZIONE,
+
+			s.ID AS stato_ID,
+			s.DESCRIZIONE_STATO AS stato_DESCRIZIONE_STATO
 
 		FROM utente u
 			LEFT JOIN ruolo r ON u.ID_RUOLO = r.ID
+			LEFT JOIN stato s ON u.ID_STATO = s.ID
 		WHERE u.EMAIL = #{email}
+	</select>
+
+	<!-- lookup per cf: gemello di findByEmail, riusa lo stesso resultMap. Serve alla
+	     validazione per rifiutare un cf gia' registrato. CF e' UNIQUE: 0 o 1 riga. -->
+	<select id="findByCf" resultMap="utenteMap" parameterType="String">
+		SELECT
+			u.ID AS utente_ID,
+			u.NOME AS utente_NOME,
+			u.COGNOME AS utente_COGNOME,
+			u.EMAIL AS utente_EMAIL,
+			u.CF AS utente_CF,
+			u.DATA_NASCITA AS utente_DATA_NASCITA,
+			u.PASSWORD AS utente_PASSWORD,
+
+			r.ID AS ruolo_ID,
+			r.DESCRIZIONE AS ruolo_DESCRIZIONE,
+
+			s.ID AS stato_ID,
+			s.DESCRIZIONE_STATO AS stato_DESCRIZIONE_STATO
+
+		FROM utente u
+			LEFT JOIN ruolo r ON u.ID_RUOLO = r.ID
+			LEFT JOIN stato s ON u.ID_STATO = s.ID
+		WHERE u.CF = #{cf}
 	</select>
 
 	<!-- scalari diretti + <association> per la FK ID_RUOLO. La password viene
@@ -100,11 +145,17 @@
 		<result property="cognome" column="utente_COGNOME" />
 		<result property="email" column="utente_EMAIL" />
 		<result property="cf" column="utente_CF" />
+		<result property="dataNascita" column="utente_DATA_NASCITA" />
 		<result property="password" column="utente_PASSWORD" />
 
 		<association property="ruolo" javaType="exolab.banca.model.Ruolo">
 			<result property="id" column="ruolo_ID" />
 			<result property="descrizione" column="ruolo_DESCRIZIONE" />
+		</association>
+
+		<association property="stato" javaType="exolab.banca.model.Stato">
+			<result property="id" column="stato_ID" />
+			<result property="descrizioneStato" column="stato_DESCRIZIONE_STATO" />
 		</association>
 	</resultMap>
 

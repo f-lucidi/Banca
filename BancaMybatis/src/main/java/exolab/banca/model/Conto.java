@@ -34,6 +34,9 @@ public class Conto {
 	private Carta carta;
 	// FK ID_UTENTE (obbligatoria): association verso Utente (titolare)
 	private Utente utente;
+	// FK ID_STATO (obbligatoria, NOT NULL DEFAULT 1 = attivo): association verso Stato.
+	// NON si scrive con insert/update: cambia solo via disattiva/riattiva
+	private Stato stato;
 
 	public Conto() {
 	}
@@ -101,11 +104,19 @@ public class Conto {
 		this.utente = utente;
 	}
 
+	public Stato getStato() {
+		return stato;
+	}
+
+	public void setStato(Stato stato) {
+		this.stato = stato;
+	}
+
 	@Override
 	public String toString() {
 		return "Conto [id=" + id + ", iban=" + iban + ", intestatario=" + intestatario + ", saldo=" + saldo
 				+ ", dataUltimoAggiornamento=" + dataUltimoAggiornamento + ", carta=" + carta + ", utente=" + utente
-				+ "]";
+				+ ", stato=" + stato + "]";
 	}
 
 	// identita' per id (come le entity di Libreria): stabile e senza rischio di

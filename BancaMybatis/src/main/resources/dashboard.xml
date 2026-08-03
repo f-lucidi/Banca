@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+  PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!-- namespace = interfaccia mapper collegata a questo XML.
+
+     Mapper di sola LETTURA e senza entita' propria: la dashboard non e' una tabella,
+     e' la vista di apertura. Due query, e stanno qui e non in utente.xml perche' sono
+     tagliate su quella vista: findPaginaUtenti esiste per NON caricare i conti di
+     tutti al mount, e contaUtenti per dire quante pagine ci sono. Il resto di cio' che
+     la dashboard restituisce lo danno i mapper gia' esistenti. -->
+<mapper namespace="exolab.banca.mapper.DashboardMapper">
+
+	<!-- UNA PAGINA di utenti, ciascuno con il conteggio dei suoi conti.
+
+	     Join su ruolo e stato, PIU' una LEFT JOIN su una subquery gia' raggruppata: i
+	     conti si contano una volta sola, tutti insieme, e non un giro per utente (N+1).
+	     La PASSWORD non e' selezionata: qui non serve a nessuno, e non caricarla e'
+	     meglio che caricarla e poi non esporla.
+
+	     LEFT JOIN e non JOIN: l'utente appena creato non ha ancora conti e deve
+	     comparire lo stesso in elenco. NVL porta a 0 il null che la LEFT JOIN produce
+	     in quel caso - il frontend disegna "Conti (0)", non "Conti ()".
+
+	     L'ORDER BY non e' estetica ma CORRETTEZZA: senza un ordinamento deterministico
+	     Oracle puo' restituire le righe in ordine diverso tra una query e l'altra, e
+	     pagina 2 ti ripete utenti gia' visti a pagina 1 saltandone altri, senza alcun
+	     errore. ID in coda proprio per questo: cognome e nome non sono unici, e due
+	     omonimi potrebbero scambiarsi di posto tra una pagina e la successiva.
+
+	     OFFSET/FETCH richiede Oracle 12c+. #{} e non ${}: sono bind parameter di
+	     PreparedStatement, quindi immuni a SQL injection - e su Oracle i bind in
+	     OFFSET/FETCH sono ammessi, percio' non c'e' mai motivo di ricorrere a ${}. -->
+	<select id="findPaginaUtenti" resultMap="utenteConNumeroContiMap">
+		SELECT
+			u.ID AS utente_ID,
+			u.NOME AS utente_NOME,
+			u.COGNOME AS utente_COGNOME,
+			u.EMAIL AS utente_EMAIL,
+			u.CF AS utente_CF,
+			u.DATA_NASCITA AS utente_DATA_NASCITA,
+
+			r.ID AS ruolo_ID,
+			r.DESCRIZIONE AS ruolo_DESCRIZIONE,
+
+			s.ID AS stato_ID,
+			s.DESCRIZIONE_STATO AS stato_DESCRIZIONE_STATO,
+
+			NVL(cc.NUMERO_CONTI, 0) AS utente_NUMERO_CONTI
+
+		FROM utente u
+			LEFT JOIN ruolo r ON u.ID_RUOLO = r.ID
+			LEFT JOIN stato s ON u.ID_STATO = s.ID
+			LEFT JOIN (
+				SELECT ID_UTENTE, COUNT(*) AS NUMERO_CONTI
+				FROM conto
+				GROUP BY ID_UTENTE
+			) cc ON cc.ID_UTENTE = u.ID
+
+		ORDER BY u.COGNOME, u.NOME, u.ID
+		OFFSET #{offset} ROWS FETCH NEXT #{limite} ROWS ONLY
+	</select>
+
+	<!-- Quanti utenti in tutto: il numero che la pagina da sola non puo' dire, perche'
+	     utenti.size() vale 20 mentre il totale e' 4000. Serve al frontend per sapere
+	     quante pagine disegnare.
+
+	     Niente ORDER BY (non conta l'ordine di cio' che si conta) e niente join: la
+	     COUNT sta sulla sola tabella utente, quindi non paga le join di sopra. -->
+	<select id="contaUtenti" resultType="Integer">
+		SELECT COUNT(*) FROM utente
+	</select>
+
+	<!-- NESSUNA query di conteggio sui CONTI, ne' per l'operatore ne' per il cliente.
+	     Al cliente i conti arrivano tutti e sono solo i suoi E attivi
+	     (ContoValidation.isVisibileAlCliente), quindi il totale e' la dimensione della
+	     lista che ha gia' in mano. All'operatore i conti non arrivano affatto: della
+	     riga basta il NUMERO_CONTI che la select qui sopra da' utente per utente.
+	     Sugli UTENTI invece la COUNT serve, ed e' contaUtenti: con la paginazione il
+	     totale smette di essere derivabile dalla lista ricevuta. -->
+
+	<!-- Come utenteMap di utente.xml, senza la password e con in piu' il conteggio.
+	     Un resultMap suo e non un extends: quello di utente.xml mappa una colonna
+	     PASSWORD che qui non viene selezionata. -->
+	<resultMap id="utenteConNumeroContiMap" type="exolab.banca.model.Utente">
+		<result property="id" column="utente_ID" />
+		<result property="nome" column="utente_NOME" />
+		<result property="cognome" column="utente_COGNOME" />
+		<result property="email" column="utente_EMAIL" />
+		<result property="cf" column="utente_CF" />
+		<result property="dataNascita" column="utente_DATA_NASCITA" />
+		<result property="numeroConti" column="utente_NUMERO_CONTI" />
+
+		<association property="ruolo" javaType="exolab.banca.model.Ruolo">
+			<result property="id" column="ruolo_ID" />
+			<result property="descrizione" column="ruolo_DESCRIZIONE" />
+		</association>
+
+		<association property="stato" javaType="exolab.banca.model.Stato">
+			<result property="id" column="stato_ID" />
+			<result property="descrizioneStato" column="stato_DESCRIZIONE_STATO" />
+		</association>
+	</resultMap>
+
+</mapper>

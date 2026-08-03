@@ -30,12 +30,22 @@
 			<artifactId>mybatis</artifactId>
 		</dependency>
 
-		<!-- Driver Oracle: serve solo se ci si connette via JDBC diretto.
-		     Con il datasource JNDI il driver lo fornisce WildFly; e' incluso
-		     comunque per eventuali test standalone. -->
+		<!-- Driver Oracle: serve solo se ci si connette via JDBC diretto. Con il
+		     datasource JNDI (datasource.xml -> java:/BancaDS) il driver lo fornisce
+		     WildFly come modulo, quindi scope=provided: resta disponibile per
+		     compilare e per eventuali test standalone, ma NON viene impacchettato
+		     nell'EAR.
+
+		     Senza provided finiva in BancaEAR.ear/lib/, e da li' l'indicizzatore di
+		     annotazioni di WildFly (Jandex 2.4) lo scansionava andando in NPE su ogni
+		     classe proxy generata del driver: una sessantina di WFLYSRV0003 a ogni
+		     avvio, piu' il WFLYSRV0059 sul Class-Path verso oraclepki.jar. Warning
+		     innocui ma assordanti, e per un JAR che a runtime non usava nessuno: il
+		     datasource era gia' agganciato al driver del modulo. -->
 		<dependency>
 			<groupId>com.oracle.database.jdbc</groupId>
 			<artifactId>ojdbc11</artifactId>
+			<scope>provided</scope>
 		</dependency>
 
 		<!-- Log: solo l'API per compilare i log.debug(...); l'implementazione

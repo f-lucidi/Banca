@@ -9,19 +9,19 @@ import org.apache.logging.log4j.Logger;
 import exolab.banca.model.Ruolo;
 import exolab.banca.model.Utente;
 import exolab.banca.utility.dto.RuoloResponseDTO;
+import exolab.banca.utility.dto.StatoResponseDTO;
 import exolab.banca.utility.dto.UtenteRequestDTO;
 import exolab.banca.utility.dto.UtenteResponseDTO;
 import exolab.banca.utility.errors.BusinessException;
-import exolab.banca.utility.errors.ValidazioneException;
 
 /**
- * Convertitore DTO <-> entity per l'Utente. Converter PURO (nessuna SqlSession):
+ * Convertitore {@code DTO <-> entity} per l'Utente. Converter PURO (nessuna SqlSession):
  * copia i campi scalari e valorizza il ruolo come "scheletro" (solo id), come
  * fa UtenteConverter di Libreria.
  *
  * L'esistenza del ruolo NON viene verificata qui: se ruoloId e' inesistente (o
  * nullo, con ID_RUOLO NOT NULL) il vincolo FK al salvataggio produce una
- * ViolazioneVincoloException (-> 409). L'id dell'utente non c'e' in input:
+ * errore di tipo VIOLAZIONE_VINCOLO (-> 409). L'id dell'utente non c'e' in input:
  * in creazione lo genera il DB.
  */
 public class UtenteConverter {
@@ -35,12 +35,13 @@ public class UtenteConverter {
 	 * DTO di richiesta -> entity "scheletro". Il ruolo viene sempre istanziato con
 	 * il solo id (anche null): cosi' nel mapper #{ruolo.id} non va in NPE e un
 	 * ruoloId mancante finisce sul vincolo FK NOT NULL (409) invece che su un 500.
+	 *
+	 * NON valida la richiesta: la non-nullita' del DTO la garantisce
+	 * {@code UtenteValidation.validaUtente} (o validaUtenteUpdate), che il controller
+	 * chiama PRIMA di arrivare qui.
 	 */
 	public static Utente convertiRichiestaInUtente(UtenteRequestDTO richiestaUtenteDTO) throws BusinessException {
 		log.debug("inizio metodo convertiRichiestaInUtente, dto={}", richiestaUtenteDTO);
-		if (null == richiestaUtenteDTO) {
-			throw new ValidazioneException("Richiesta utente non valorizzata");
-		}
 		Utente utenteEntity = new Utente();
 		// id presente solo in update; in create resta null (l'INSERT lo ignora, useGeneratedKeys)
 		utenteEntity.setId(richiestaUtenteDTO.getId());
@@ -48,6 +49,10 @@ public class UtenteConverter {
 		utenteEntity.setCognome(richiestaUtenteDTO.getCognome());
 		utenteEntity.setEmail(richiestaUtenteDTO.getEmail());
 		utenteEntity.setCf(richiestaUtenteDTO.getCf());
+		// data di nascita: la scrive solo l'INSERT (editabile=no, l'update la esclude nel
+		// mapper). Puo' essere null finche' la colonna e' nullable e la validazione la lascia
+		// facoltativa
+		utenteEntity.setDataNascita(richiestaUtenteDTO.getDataNascita());
 		// password copiata dal DTO all'entity (in chiaro, solo a scopo didattico)
 		utenteEntity.setPassword(richiestaUtenteDTO.getPassword());
 
@@ -63,6 +68,10 @@ public class UtenteConverter {
 	/**
 	 * Entity -> DTO di risposta: espone id, campi scalari e il ruolo annidato come
 	 * RuoloResponseDTO (id + descrizione, popolati dal JOIN nel mapper).
+	 *
+	 * Ricopia anche numeroConti, che pero' e' valorizzato dalla sola
+	 * findPaginaUtenti della dashboard: da ogni altra select arriva null e null
+	 * resta, quindi getUtenteById e il login rispondono come prima.
 	 */
 	public static UtenteResponseDTO convertiUtenteInResponse(Utente utenteEntity) throws BusinessException {
 		log.debug("inizio metodo convertiUtenteInResponse, entity={}", utenteEntity);
@@ -75,7 +84,15 @@ public class UtenteConverter {
 		utenteResponseDTO.setCognome(utenteEntity.getCognome());
 		utenteResponseDTO.setEmail(utenteEntity.getEmail());
 		utenteResponseDTO.setCf(utenteEntity.getCf());
+		// data di nascita: null per i vecchi utenti (colonna aggiunta dopo), e va bene -
+		// il frontend gestisce l'assenza. Le select la leggono (utente.xml, dashboard.xml)
+		utenteResponseDTO.setDataNascita(utenteEntity.getDataNascita());
 		// password NON copiata nella response (dato sensibile), come Libreria
+
+		// valore DERIVATO, non una colonna: copiato senza controlli perche' null e' il
+		// suo caso NORMALE - lo valorizza solo la query della dashboard, e altrove
+		// l'assenza del conteggio e' esattamente cio' che si vuole in risposta
+		utenteResponseDTO.setNumeroConti(utenteEntity.getNumeroConti());
 
 		if (null != utenteEntity.getRuolo()) {
 			RuoloResponseDTO ruoloResponseDTO = new RuoloResponseDTO();
@@ -84,6 +101,17 @@ public class UtenteConverter {
 			utenteResponseDTO.setRuolo(ruoloResponseDTO);
 		} else {
 			log.debug("ruolo nullo, response senza ruolo");
+		}
+
+		// stato annidato, come il ruolo: e' il dato su cui il frontend disegna il flag
+		// "disattivato" nelle liste dell'operatore
+		if (null != utenteEntity.getStato()) {
+			StatoResponseDTO statoResponseDTO = new StatoResponseDTO();
+			statoResponseDTO.setId(utenteEntity.getStato().getId());
+			statoResponseDTO.setDescrizioneStato(utenteEntity.getStato().getDescrizioneStato());
+			utenteResponseDTO.setStato(statoResponseDTO);
+		} else {
+			log.debug("stato nullo, response senza stato");
 		}
 
 		log.debug("response convertita: {}", utenteResponseDTO);

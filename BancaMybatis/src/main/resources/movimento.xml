@@ -9,13 +9,17 @@
 	<!-- useGeneratedKeys: ID e' IDENTITY sul db. DUE FK obbligatorie: #{conto.id} e
 	     #{tipoTransazione.id} (il converter crea sempre gli scheletri). DATA_MOVIMENTO
 	     arriva gia' valorizzata dal server (LocalDateTime); LocalDateTime <-> DATE
-	     gestito da MyBatis 3.5.x. IMPORTO e' sempre positivo (il segno lo decide il tipo). -->
+	     gestito da MyBatis 3.5.x. IMPORTO e' sempre positivo (il segno lo decide il tipo).
+
+	     CAUSALE porta jdbcType=VARCHAR perche' e' l'unico campo che puo' arrivare NULL
+	     (la scrive solo il PAGAMENTO): senza tipo esplicito MyBatis chiamerebbe setNull
+	     con JdbcType.OTHER e il driver Oracle lo rifiuta (ORA-17004). -->
 	<insert id="insert" parameterType="exolab.banca.model.Movimento" useGeneratedKeys="true" keyProperty="id" keyColumn="ID">
 		INSERT INTO movimento (ID_CONTO, IMPORTO, CAUSALE, DATA_MOVIMENTO, ID_TIPO_TRANSAZIONE)
 		VALUES(
 			#{conto.id},
 			#{importo},
-			#{causale},
+			#{causale,jdbcType=VARCHAR},
 			#{dataMovimento},
 			#{tipoTransazione.id}
 		)
@@ -55,7 +59,13 @@
 			ca.DATA_SCADENZA AS carta_DATA_SCADENZA,
 
 			t.ID AS tipo_ID,
-			t.DESCRIZIONE AS tipo_DESCRIZIONE
+			t.DESCRIZIONE AS tipo_DESCRIZIONE,
+
+			s.ID AS stato_ID,
+			s.DESCRIZIONE_STATO AS stato_DESCRIZIONE_STATO,
+
+			su.ID AS utente_stato_ID,
+			su.DESCRIZIONE_STATO AS utente_stato_DESCRIZIONE_STATO
 
 		FROM movimento m
 			JOIN conto c ON m.ID_CONTO = c.ID
@@ -63,7 +73,59 @@
 			LEFT JOIN ruolo r ON u.ID_RUOLO = r.ID
 			LEFT JOIN carta ca ON c.ID_CARTA = ca.ID
 			JOIN tipo_transazione t ON m.ID_TIPO_TRANSAZIONE = t.ID
+			LEFT JOIN stato s ON c.ID_STATO = s.ID
+			LEFT JOIN stato su ON u.ID_STATO = su.ID
 		WHERE m.ID = #{id}
+	</select>
+
+	<!-- ESTRATTO CONTO: stessa deep-join di findById, senza WHERE. La scrematura (chi
+	     vede cosa) NON si fa qui ma nel controller, come per i conti: la query torna
+	     tutto e getAllMovimenti filtra per titolare. Ordinati dal piu' recente: e' un
+	     estratto conto, si legge dall'ultimo movimento. -->
+	<select id="findAll" resultMap="movimentoMap">
+		SELECT
+			m.ID AS movimento_ID,
+			m.IMPORTO AS movimento_IMPORTO,
+			m.CAUSALE AS movimento_CAUSALE,
+			m.DATA_MOVIMENTO AS movimento_DATA_MOVIMENTO,
+
+			c.ID AS conto_ID,
+			c.IBAN AS conto_IBAN,
+			c.INTESTATARIO AS conto_INTESTATARIO,
+			c.SALDO AS conto_SALDO,
+			c.DATA_ULTIMO_AGGIORNAMENTO AS conto_DATA_ULTIMO_AGGIORNAMENTO,
+
+			u.ID AS utente_ID,
+			u.NOME AS utente_NOME,
+			u.COGNOME AS utente_COGNOME,
+			u.EMAIL AS utente_EMAIL,
+			u.CF AS utente_CF,
+
+			r.ID AS ruolo_ID,
+			r.DESCRIZIONE AS ruolo_DESCRIZIONE,
+
+			ca.ID AS carta_ID,
+			ca.NUMERO_CARTA AS carta_NUMERO_CARTA,
+			ca.DATA_SCADENZA AS carta_DATA_SCADENZA,
+
+			t.ID AS tipo_ID,
+			t.DESCRIZIONE AS tipo_DESCRIZIONE,
+
+			s.ID AS stato_ID,
+			s.DESCRIZIONE_STATO AS stato_DESCRIZIONE_STATO,
+
+			su.ID AS utente_stato_ID,
+			su.DESCRIZIONE_STATO AS utente_stato_DESCRIZIONE_STATO
+
+		FROM movimento m
+			JOIN conto c ON m.ID_CONTO = c.ID
+			JOIN utente u ON c.ID_UTENTE = u.ID
+			LEFT JOIN ruolo r ON u.ID_RUOLO = r.ID
+			LEFT JOIN carta ca ON c.ID_CARTA = ca.ID
+			JOIN tipo_transazione t ON m.ID_TIPO_TRANSAZIONE = t.ID
+			LEFT JOIN stato s ON c.ID_STATO = s.ID
+			LEFT JOIN stato su ON u.ID_STATO = su.ID
+		ORDER BY m.DATA_MOVIMENTO DESC, m.ID DESC
 	</select>
 
 	<!-- <id> (non <result>) sugli id delle association: cosi' con carta_ID null
@@ -91,11 +153,22 @@
 					<id property="id" column="ruolo_ID" />
 					<result property="descrizione" column="ruolo_DESCRIZIONE" />
 				</association>
+				<association property="stato" javaType="exolab.banca.model.Stato">
+					<id property="id" column="utente_stato_ID" />
+					<result property="descrizioneStato" column="utente_stato_DESCRIZIONE_STATO" />
+				</association>
 			</association>
 			<association property="carta" javaType="exolab.banca.model.Carta">
 				<id property="id" column="carta_ID" />
 				<result property="numeroCarta" column="carta_NUMERO_CARTA" />
 				<result property="dataScadenza" column="carta_DATA_SCADENZA" />
+			</association>
+			<!-- alias distinti (stato_* per il conto, utente_stato_* per il titolare):
+			     STATO e' joinata due volte, come in conto.xml. Senza alias diversi i due
+			     stati si sovrascriverebbero a vicenda. -->
+			<association property="stato" javaType="exolab.banca.model.Stato">
+				<id property="id" column="stato_ID" />
+				<result property="descrizioneStato" column="stato_DESCRIZIONE_STATO" />
 			</association>
 		</association>
 

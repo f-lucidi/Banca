@@ -13,5 +13,8 @@ public interface TipoTransazioneMapper {
 
 	TipoTransazione findById(Integer id);
 
+	/** Lookup per descrizione (serve al bonifico: risolve BONIFICO_USCITA/BONIFICO_ENTRATA). */
+	TipoTransazione findByDescrizione(String descrizione);
+
 	List<TipoTransazione> findAll();
 }

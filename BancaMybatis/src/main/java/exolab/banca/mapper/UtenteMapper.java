@@ -2,6 +2,8 @@ package exolab.banca.mapper;
 
 import java.util.List;
 
+import org.apache.ibatis.annotations.Param;
+
 import exolab.banca.model.Utente;
 
 /**
@@ -15,7 +17,12 @@ public interface UtenteMapper {
 
 	void update(Utente utente);
 
-	void delete(Integer id);
+	/**
+	 * Aggiorna il SOLO stato dell'utente. E' l'UNICO punto in cui la colonna ID_STATO
+	 * viene scritta: insert/update dell'utente la escludono. Lo usano disattivaUtente e
+	 * riattivaUtente. Due parametri scalari -> @Param obbligatorio.
+	 */
+	void aggiornaStato(@Param("id") Integer id, @Param("idStato") Integer idStato);
 
 	Utente findById(Integer id);
 
@@ -24,4 +31,8 @@ public interface UtenteMapper {
 	// lookup per email (login): un solo parametro scalare -> #{email} nell'XML,
 	// nessun @Param necessario. Ritorna l'utente o null se l'email non esiste.
 	Utente findByEmail(String email);
+
+	// lookup per cf: come findByEmail, ritorna l'utente o null. Serve alla validazione
+	// per rifiutare un cf gia' registrato (CF e' UNIQUE sul DB).
+	Utente findByCf(String cf);
 }

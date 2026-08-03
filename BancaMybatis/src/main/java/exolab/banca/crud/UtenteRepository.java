@@ -10,8 +10,8 @@ import org.apache.logging.log4j.Logger;
 import exolab.banca.mapper.UtenteMapper;
 import exolab.banca.model.Utente;
 import exolab.banca.utility.errors.BusinessException;
+import exolab.banca.utility.errors.TipoErrore;
 import exolab.banca.utility.errors.EntitaNonTrovataException;
-import exolab.banca.utility.errors.ViolazioneVincoloException;
 
 /**
  * Repository dell'entita' Utente.
@@ -19,7 +19,7 @@ import exolab.banca.utility.errors.ViolazioneVincoloException;
  * NON possiede la SqlSession: NON e' piu' un campo. La sessione arriva come
  * PARAMETRO ai metodi da chi ha aperto la transazione (la testa CommonController).
  * L'oggetto e' senza stato; lo si istanzia al volo. Le SCRITTURE catturano la
- * PersistenceException (vincolo unico/FK/NOT NULL) -> ViolazioneVincoloException
+ * PersistenceException (vincolo unico/FK/NOT NULL) -> TipoErrore.VIOLAZIONE_VINCOLO
  * (409), il resto -> BusinessException (500); le LETTURE -> BusinessException (500).
  */
 public class UtenteRepository {
@@ -80,6 +80,21 @@ public class UtenteRepository {
 	}
 
 	/**
+	 * Lookup per cf. Come findByEmail: ritorna {@code null} se il cf non esiste,
+	 * NON lancia EntitaNonTrovataException. La validazione lo usa per rifiutare un cf
+	 * gia' registrato. Solo gli errori tecnici diventano BusinessException (500).
+	 */
+	public Utente findByCf(SqlSession sessione, String cf) throws BusinessException {
+		log.debug("[UtenteRepository] findByCf - START, cf={}", cf);
+		try {
+			return getMapper(sessione).findByCf(cf);
+		} catch (Exception eccezione) {
+			log.error("[UtenteRepository] findByCf - ERRORE", eccezione);
+			throw new BusinessException("Errore durante il recupero dell'utente per cf", eccezione);
+		}
+	}
+
+	/**
 	 * Inserisce l'utente e lo ritorna. Con useGeneratedKeys nel mapper XML l'id
 	 * generato viene valorizzato sull'oggetto passato.
 	 */
@@ -91,7 +106,7 @@ public class UtenteRepository {
 			return utente;
 		} catch (PersistenceException eccezione) {
 			log.error("[UtenteRepository] insert - VINCOLO", eccezione);
-			throw new ViolazioneVincoloException("Violazione di vincolo durante il salvataggio dell'utente", eccezione);
+			throw new BusinessException(TipoErrore.VIOLAZIONE_VINCOLO, "Violazione di vincolo durante il salvataggio dell'utente", eccezione);
 		} catch (Exception eccezione) {
 			log.error("[UtenteRepository] insert - ERRORE", eccezione);
 			throw new BusinessException("Errore durante il salvataggio dell'utente", eccezione);
@@ -107,7 +122,7 @@ public class UtenteRepository {
 			return utente;
 		} catch (PersistenceException eccezione) {
 			log.error("[UtenteRepository] update - VINCOLO", eccezione);
-			throw new ViolazioneVincoloException("Violazione di vincolo durante l'aggiornamento dell'utente", eccezione);
+			throw new BusinessException(TipoErrore.VIOLAZIONE_VINCOLO, "Violazione di vincolo durante l'aggiornamento dell'utente", eccezione);
 		} catch (Exception eccezione) {
 			log.error("[UtenteRepository] update - ERRORE", eccezione);
 			throw new BusinessException("Errore durante l'aggiornamento dell'utente", eccezione);
@@ -115,17 +130,24 @@ public class UtenteRepository {
 	}
 
 	/** Elimina l'utente per id. */
-	public void delete(SqlSession sessione, Integer id) throws BusinessException {
-		log.debug("[UtenteRepository] delete - START, id={}", id);
+	/**
+	 * Aggiorna il SOLO stato dell'utente (1 attivo / 2 disattivato). Unico punto in cui
+	 * ID_STATO viene scritto: insert/update lo escludono. Lo usano disattivaUtente e
+	 * riattivaUtente.
+	 */
+	public void aggiornaStato(SqlSession sessione, Integer id, Integer idStato) throws BusinessException {
+		log.debug("[UtenteRepository] aggiornaStato - START, id={}, idStato={}", id, idStato);
 		try {
-			getMapper(sessione).delete(id);
-			log.debug("[UtenteRepository] delete - OK");
+			getMapper(sessione).aggiornaStato(id, idStato);
+			log.debug("[UtenteRepository] aggiornaStato - OK");
 		} catch (PersistenceException eccezione) {
-			log.error("[UtenteRepository] delete - VINCOLO", eccezione);
-			throw new ViolazioneVincoloException("Violazione di vincolo durante l'eliminazione dell'utente", eccezione);
+			log.error("[UtenteRepository] aggiornaStato - VINCOLO", eccezione);
+			throw new BusinessException(TipoErrore.VIOLAZIONE_VINCOLO, "Violazione di vincolo durante l'aggiornamento dello stato dell'utente",
+					eccezione);
 		} catch (Exception eccezione) {
-			log.error("[UtenteRepository] delete - ERRORE", eccezione);
-			throw new BusinessException("Errore durante l'eliminazione dell'utente", eccezione);
+			log.error("[UtenteRepository] aggiornaStato - ERRORE", eccezione);
+			throw new BusinessException("Errore durante l'aggiornamento dello stato dell'utente", eccezione);
 		}
 	}
+
 }

@@ -13,10 +13,9 @@ import exolab.banca.utility.dto.MovimentoRequestDTO;
 import exolab.banca.utility.dto.MovimentoResponseDTO;
 import exolab.banca.utility.dto.TipoTransazioneResponseDTO;
 import exolab.banca.utility.errors.BusinessException;
-import exolab.banca.utility.errors.ValidazioneException;
 
 /**
- * Convertitore DTO <-> entity per il Movimento. Converter PURO (nessuna SqlSession).
+ * Convertitore {@code DTO <-> entity} per il Movimento. Converter PURO (nessuna SqlSession).
  *
  * In ingresso valorizza le FK come "scheletri" (solo id): conto e tipoTransazione.
  * NON imposta dataMovimento: la decide il server (il controller la mette all'insert),
@@ -33,13 +32,16 @@ public class MovimentoConverter {
 		// utility class: solo metodi statici
 	}
 
-	/** DTO di richiesta -> entity "scheletro" (conto/tipoTransazione con solo id). */
+	/**
+	 * DTO di richiesta -> entity "scheletro" (conto/tipoTransazione con solo id).
+	 *
+	 * NON valida la richiesta: la non-nullita' del DTO la garantisce
+	 * {@code MovimentoValidation.validaMovimento}, che il controller chiama PRIMA di
+	 * arrivare qui.
+	 */
 	public static Movimento convertiRichiestaInMovimento(MovimentoRequestDTO richiestaMovimentoDTO)
 			throws BusinessException {
 		log.debug("inizio metodo convertiRichiestaInMovimento, dto={}", richiestaMovimentoDTO);
-		if (null == richiestaMovimentoDTO) {
-			throw new ValidazioneException("Richiesta movimento non valorizzata");
-		}
 		Movimento movimentoEntity = new Movimento();
 		// id presente solo in update; in create resta null (l'INSERT lo ignora, useGeneratedKeys)
 		movimentoEntity.setId(richiestaMovimentoDTO.getId());

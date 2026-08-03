@@ -1,287 +1,217 @@
 package exolab.banca.controller;
 
+import exolab.banca.controller.interfaces.ICommonController;
+import exolab.banca.controller.interfaces.IContoController;
+import exolab.banca.controller.interfaces.IMovimentoController;
+import exolab.banca.controller.interfaces.ITipoTransazioneController;
+import exolab.banca.controller.interfaces.IUtenteController;
+import java.util.ArrayList;
 import java.util.List;
 
-import javax.ejb.EJB;
+import javax.inject.Inject;
 import javax.ejb.Stateful;
 
-import org.apache.ibatis.session.SqlSession;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import exolab.banca.controller.converter.MovimentoConverter;
+import exolab.banca.controller.policy.AutorizzazioneValidator;
+import exolab.banca.controller.validations.ContoValidation;
+import exolab.banca.controller.validations.PagamentoValidation;
+import exolab.banca.utility.calcolo.PaginazioneValidation;
 import exolab.banca.crud.SqlSessionHandler;
+import exolab.banca.model.Conto;
 import exolab.banca.model.Movimento;
-import exolab.banca.model.Ruolo;
 import exolab.banca.model.TipoTransazione;
-import exolab.banca.utility.dto.ContoRequestDTO;
+import exolab.banca.model.Utente;
+import exolab.banca.utility.constants.StatoCostanti;
+import exolab.banca.utility.constants.TipoPagamentoCostanti;
+import exolab.banca.utility.constants.TipoTransazioneCostanti;
 import exolab.banca.utility.dto.ContoResponseDTO;
+import exolab.banca.utility.dto.DashboardResponseDTO;
 import exolab.banca.utility.dto.MovimentoRequestDTO;
 import exolab.banca.utility.dto.MovimentoResponseDTO;
-import exolab.banca.utility.dto.UtenteRequestDTO;
+import exolab.banca.utility.dto.PagamentoRequestDTO;
+import exolab.banca.utility.dto.TipoTransazioneResponseDTO;
 import exolab.banca.utility.dto.UtenteResponseDTO;
 import exolab.banca.utility.errors.BusinessException;
+import exolab.banca.utility.errors.TipoErrore;
+import exolab.banca.utility.errors.ValidazioneException;
 
 /**
- * TESTA del polipo: unico EJB chiamato dagli endpoint.
+ * TESTA del polipo: coordina le operazioni CROSS-CONTROLLER, cioe' le sole che
+ * toccano piu' aggregati e non possono quindi appartenere a un tentacolo solo -
+ * quelle sui MOVIMENTI, che sono sempre "scrivi il movimento E muovi il saldo
+ * del conto" (creaMovimento, eseguiBonifico, eliminaMovimento).
  *
- * POSSIEDE la SqlSession (il "persistence context") e la transazione: la apre
- * ({@code getSqlSession()}), la PASSA come parametro ai metodi dei tentacoli che
- * servono, poi committa e chiude LEI ({@code commit()} / {@code chiudiInSicurezza()}
- * nel finally). I tentacoli - iniettati via @EJB, tutti @Stateful - contengono solo la
- * logica di dominio e lavorano sulla STESSA sessione della testa (che ricevono come
- * argomento): cosi' le operazioni cross-controller (creaMovimento, bonifico) restano
- * ATOMICHE con un solo commit.
+ * "Cross-aggregato" e non "cross-tabella": getAllConti joina cinque tabelle e
+ * resta un tentacolo autonomo, perche' e' pur sempre il Conto con le sue
+ * associazioni.
  *
- * La cerimonia transazionale e' ripetuta in ogni metodo (lettura: nessun commit;
- * scrittura: commit, rollback nel catch): niente template ne' interfacce funzionali,
- * ogni operazione e' leggibile dall'alto in basso.
+ * Una di queste orchestrazioni, getDashboard, e' di sola LETTURA: attinge a tre
+ * tentacoli ma non scrive niente, quindi non ha begin() ne' commit(). Se cerchi
+ * la cerimonia transazionale li' dentro, e' assente per costruzione, non per
+ * dimenticanza.
+ *
+ * Tutto il resto NON passa piu' di qui: le operazioni che riguardano un solo
+ * aggregato sono AUTONOME nel rispettivo tentacolo, che possiede la propria
+ * sessione e viene iniettato direttamente dal suo ApiImpl (vedi
+ * {@link ContoController}, {@link UtenteController}, {@link RuoloController},
+ * {@link TipoTransazioneController}).
+ *
+ * Qui la SqlSession la POSSIEDE la testa: la apre ({@code begin()}), la PASSA
+ * come parametro ai metodi INTERNI dei tentacoli, poi committa e chiude LEI
+ * ({@code commit()} / {@code chiudiInSicurezza()} nel finally). E' questo che
+ * rende atomiche le operazioni sui movimenti: una sola sessione, un solo
+ * commit, mai un movimento scritto senza la sua variazione di saldo.
+ *
+ * ATTENZIONE: i tentacoli ora estendono anch'essi SqlSessionHandler, quindi
+ * hanno un getSqlSession() proprio. Da qui si chiamano SOLO i loro metodi
+ * INTERNI (quelli con SqlSession in firma), mai gli autonomi: un autonomo
+ * aprirebbe una SECONDA sessione, con la sua transazione separata, e
+ * l'atomicita' sarebbe persa in silenzio.
+ *
+ * La cerimonia transazionale e' ripetuta in ogni metodo (lettura: nessun begin
+ * ne' commit; scrittura: begin in cima, commit alla fine, rollback nel catch):
+ * niente template ne' interfacce funzionali, ogni operazione e' leggibile
+ * dall'alto in basso.
  */
 @Stateful
-public class CommonController extends SqlSessionHandler {
+public class CommonController extends SqlSessionHandler implements ICommonController {
 	private static final Logger log = LogManager.getLogger(CommonController.class);
 
-	@EJB
-	private RuoloController ruoloController;
-	@EJB
-	private TipoTransazioneController tipoTransazioneController;
-	@EJB
-	private UtenteController utenteController;
-	@EJB
-	private ContoController contoController;
-	@EJB
-	private MovimentoController movimentoController;
+	// iniettati per interfaccia (ITipoTransazioneController ecc.), non per classe
+	// concreta: la testa vede il CONTRATTO del tentacolo, non la sua
+	// implementazione
+	@Inject
+	private ITipoTransazioneController tipoTransazioneController;
+	@Inject
+	private IContoController contoController;
+	@Inject
+	private IMovimentoController movimentoController;
+	@Inject
+	private IUtenteController utenteController;
 
-	// ═══════════════════════════════════════════ RUOLO ═══════════════════════════════════════════
+	// ═════════════════════════════════════════ STATO
+	// ═════════════════════════════════════════
 
-	public List<Ruolo> getAllRuoli() throws BusinessException {
-		log.debug("inizio metodo getAllRuoli");
-		SqlSession sessione = getSqlSession();
-		try {
-			return ruoloController.findAll(sessione);
-		} catch (BusinessException eccezione) {
-			log.error("errore di business in getAllRuoli", eccezione);
-			throw eccezione;
-		} catch (Exception eccezione) {
-			log.error("errore inatteso in getAllRuoli", eccezione);
-			throw new BusinessException("Errore durante l'operazione getAllRuoli", eccezione);
-		} finally {
-			chiudiInSicurezza();
-			log.debug("uscita dal metodo getAllRuoli");
-		}
+	/**
+	 * ORCHESTRAZIONE cross-controller: DISATTIVA l'utente (tentacolo Utente) e a
+	 * CASCATA tutti i suoi conti (tentacolo Conto), sulla STESSA sessione. Un solo
+	 * commit -> atomico: mai un utente disattivato con i conti ancora vivi.
+	 *
+	 * La cascata non e' un vezzo: un conto "attivo" di un utente che non esiste
+	 * piu' operativamente resterebbe bonificabile da terzi.
+	 *
+	 * Prende il posto della vecchia eliminazione fisica dell'utente, che con un
+	 * conto collegato falliva comunque sulla FK (409).
+	 */
+	public void disattivaUtente(Integer id, String emailChiamante) throws BusinessException {
+		cambiaStatoUtente(id, StatoCostanti.DISATTIVATO, emailChiamante);
 	}
 
-	// ══════════════════════════════════════ TIPO TRANSAZIONE ══════════════════════════════════════
-
-	public List<TipoTransazione> getAllTipiTransazione() throws BusinessException {
-		log.debug("inizio metodo getAllTipiTransazione");
-		SqlSession sessione = getSqlSession();
-		try {
-			return tipoTransazioneController.findAll(sessione);
-		} catch (BusinessException eccezione) {
-			log.error("errore di business in getAllTipiTransazione", eccezione);
-			throw eccezione;
-		} catch (Exception eccezione) {
-			log.error("errore inatteso in getAllTipiTransazione", eccezione);
-			throw new BusinessException("Errore durante l'operazione getAllTipiTransazione", eccezione);
-		} finally {
-			chiudiInSicurezza();
-			log.debug("uscita dal metodo getAllTipiTransazione");
-		}
+	/**
+	 * ORCHESTRAZIONE cross-controller: RIATTIVA l'utente e, simmetricamente alla
+	 * disattivazione, tutti i suoi conti. Stessa sessione, un solo commit.
+	 *
+	 * La cascata QUI e' obbligatoria, non simmetrica per eleganza: non esiste un
+	 * riattivaConto: senza questa riga un utente riattivato resterebbe con tutti i
+	 * conti a stato 2 e nessun modo di riaccenderli se non una UPDATE a mano sul
+	 * DB.
+	 *
+	 * ATTENZIONE, effetto collaterale accettato: riattiva anche i conti che erano
+	 * stati disattivati SINGOLARMENTE prima della disattivazione dell'utente.
+	 * Distinguerli richiederebbe di ricordare quali conti fossero gia' spenti (una
+	 * colonna in piu').
+	 */
+	public void riattivaUtente(Integer id, String emailChiamante) throws BusinessException {
+		cambiaStatoUtente(id, StatoCostanti.ATTIVO, emailChiamante);
 	}
 
-	// ═══════════════════════════════════════════ UTENTE ══════════════════════════════════════════
-
-	public List<UtenteResponseDTO> getAllUtenti() throws BusinessException {
-		log.debug("inizio metodo getAllUtenti");
-		SqlSession sessione = getSqlSession();
+	/**
+	 * ORCHESTRAZIONE cross-controller condivisa da {@link #disattivaUtente} e
+	 * {@link #riattivaUtente}: porta l'utente E, a cascata, tutti i suoi conti allo
+	 * stato indicato, nella STESSA transazione (un solo commit). Le due operazioni
+	 * differivano SOLO per la costante di stato: qui diventa il parametro idStato.
+	 * Non e' un flag di comportamento, e' il dato di dominio che si scrive - lo
+	 * stesso che prende aggiornaStato.
+	 *
+	 * PRIVATO: e' l'implementazione condivisa, non un'operazione di dominio a se'.
+	 * I punti d'ingresso restano i due metodi pubblici coi loro nomi parlanti, che
+	 * sono anche quelli esposti da ICommonController e chiamati dagli endpoint
+	 * REST.
+	 *
+	 * ATTENZIONE (ereditato da riattivaUtente): la cascata di riattivazione
+	 * riaccende anche i conti che erano stati chiusi SINGOLARMENTE prima della
+	 * disattivazione dell'utente. Distinguerli richiederebbe di ricordare quali
+	 * fossero gia' spenti.
+	 */
+	private void cambiaStatoUtente(Integer id, Integer idStato, String emailChiamante) throws BusinessException {
+		log.debug("inizio metodo cambiaStatoUtente, id={}, idStato={}", id, idStato);
 		try {
-			return utenteController.findAll(sessione);
-		} catch (BusinessException eccezione) {
-			log.error("errore di business in getAllUtenti", eccezione);
-			throw eccezione;
-		} catch (Exception eccezione) {
-			log.error("errore inatteso in getAllUtenti", eccezione);
-			throw new BusinessException("Errore durante l'operazione getAllUtenti", eccezione);
-		} finally {
-			chiudiInSicurezza();
-			log.debug("uscita dal metodo getAllUtenti");
-		}
-	}
-
-	public UtenteResponseDTO login(String email, String password) throws BusinessException {
-		log.debug("inizio metodo login, email={}", email);
-		SqlSession sessione = getSqlSession();
-		try {
-			return utenteController.login(sessione, email, password);
-		} catch (BusinessException eccezione) {
-			log.error("errore di business in login", eccezione);
-			throw eccezione;
-		} catch (Exception eccezione) {
-			log.error("errore inatteso in login", eccezione);
-			throw new BusinessException("Errore durante l'operazione login", eccezione);
-		} finally {
-			chiudiInSicurezza();
-			log.debug("uscita dal metodo login");
-		}
-	}
-
-	public UtenteResponseDTO creaUtente(UtenteRequestDTO richiestaUtenteDTO) throws BusinessException {
-		log.debug("inizio metodo creaUtente");
-		SqlSession sessione = getSqlSession();
-		try {
-			UtenteResponseDTO utenteInserito = utenteController.insert(sessione, richiestaUtenteDTO);
-			commit();
-			return utenteInserito;
-		} catch (BusinessException eccezione) {
-			log.error("errore di business in creaUtente, eseguo rollback", eccezione);
-			rollbackSeAttiva("creaUtente");
-			throw eccezione;
-		} catch (Exception eccezione) {
-			log.error("errore inatteso in creaUtente, eseguo rollback", eccezione);
-			rollbackSeAttiva("creaUtente");
-			throw new BusinessException("Errore durante l'operazione creaUtente", eccezione);
-		} finally {
-			chiudiInSicurezza();
-			log.debug("uscita dal metodo creaUtente");
-		}
-	}
-
-	public UtenteResponseDTO aggiornaUtente(UtenteRequestDTO richiestaUtenteDTO) throws BusinessException {
-		log.debug("inizio metodo aggiornaUtente");
-		SqlSession sessione = getSqlSession();
-		try {
-			UtenteResponseDTO utenteAggiornato = utenteController.update(sessione, richiestaUtenteDTO);
-			commit();
-			return utenteAggiornato;
-		} catch (BusinessException eccezione) {
-			log.error("errore di business in aggiornaUtente, eseguo rollback", eccezione);
-			rollbackSeAttiva("aggiornaUtente");
-			throw eccezione;
-		} catch (Exception eccezione) {
-			log.error("errore inatteso in aggiornaUtente, eseguo rollback", eccezione);
-			rollbackSeAttiva("aggiornaUtente");
-			throw new BusinessException("Errore durante l'operazione aggiornaUtente", eccezione);
-		} finally {
-			chiudiInSicurezza();
-			log.debug("uscita dal metodo aggiornaUtente");
-		}
-	}
-
-	public void eliminaUtente(Integer id) throws BusinessException {
-		log.debug("inizio metodo eliminaUtente, id={}", id);
-		SqlSession sessione = getSqlSession();
-		try {
-			utenteController.delete(sessione, id);
+			// operazione riservata all'operatore: autenticazione + ruolo ADMIN, PRIMA di begin()
+			List<String> erroriAutorizzazione = new ArrayList<>();
+			Utente utenteDaVerificare = new UtenteController().findByEmail(getSqlSession(), emailChiamante.trim());
+			if (AutorizzazioneValidator.verificaOperatore(utenteDaVerificare, erroriAutorizzazione).size() > 0) {
+				throw new BusinessException(TipoErrore.ACCESSO_NEGATO, String.join("; ", erroriAutorizzazione));
+			}
+			begin();
+			utenteController.aggiornaStato(getSqlSession(), id, idStato);
+			contoController.aggiornaStatoPerUtente(getSqlSession(), id, idStato);
 			commit();
 		} catch (BusinessException eccezione) {
-			log.error("errore di business in eliminaUtente, eseguo rollback", eccezione);
-			rollbackSeAttiva("eliminaUtente");
+			log.error("errore di business in cambiaStatoUtente, eseguo rollback", eccezione);
+			rollbackSeAttiva("cambiaStatoUtente");
 			throw eccezione;
 		} catch (Exception eccezione) {
-			log.error("errore inatteso in eliminaUtente, eseguo rollback", eccezione);
-			rollbackSeAttiva("eliminaUtente");
-			throw new BusinessException("Errore durante l'operazione eliminaUtente", eccezione);
+			log.error("errore inatteso in cambiaStatoUtente, eseguo rollback", eccezione);
+			rollbackSeAttiva("cambiaStatoUtente");
+			throw new BusinessException("Errore durante l'operazione cambiaStatoUtente", eccezione);
 		} finally {
 			chiudiInSicurezza();
-			log.debug("uscita dal metodo eliminaUtente");
+			log.debug("uscita dal metodo cambiaStatoUtente");
 		}
 	}
 
-	// ═══════════════════════════════════════════ CONTO ═══════════════════════════════════════════
-
-	public List<ContoResponseDTO> getAllConti() throws BusinessException {
-		log.debug("inizio metodo getAllConti");
-		SqlSession sessione = getSqlSession();
-		try {
-			return contoController.findAll(sessione);
-		} catch (BusinessException eccezione) {
-			log.error("errore di business in getAllConti", eccezione);
-			throw eccezione;
-		} catch (Exception eccezione) {
-			log.error("errore inatteso in getAllConti", eccezione);
-			throw new BusinessException("Errore durante l'operazione getAllConti", eccezione);
-		} finally {
-			chiudiInSicurezza();
-			log.debug("uscita dal metodo getAllConti");
-		}
-	}
-
-	public ContoResponseDTO creaConto(ContoRequestDTO richiestaContoDTO) throws BusinessException {
-		log.debug("inizio metodo creaConto");
-		SqlSession sessione = getSqlSession();
-		try {
-			ContoResponseDTO contoInserito = contoController.insert(sessione, richiestaContoDTO);
-			commit();
-			return contoInserito;
-		} catch (BusinessException eccezione) {
-			log.error("errore di business in creaConto, eseguo rollback", eccezione);
-			rollbackSeAttiva("creaConto");
-			throw eccezione;
-		} catch (Exception eccezione) {
-			log.error("errore inatteso in creaConto, eseguo rollback", eccezione);
-			rollbackSeAttiva("creaConto");
-			throw new BusinessException("Errore durante l'operazione creaConto", eccezione);
-		} finally {
-			chiudiInSicurezza();
-			log.debug("uscita dal metodo creaConto");
-		}
-	}
-
-	public ContoResponseDTO aggiornaConto(ContoRequestDTO richiestaContoDTO) throws BusinessException {
-		log.debug("inizio metodo aggiornaConto");
-		SqlSession sessione = getSqlSession();
-		try {
-			ContoResponseDTO contoAggiornato = contoController.update(sessione, richiestaContoDTO);
-			commit();
-			return contoAggiornato;
-		} catch (BusinessException eccezione) {
-			log.error("errore di business in aggiornaConto, eseguo rollback", eccezione);
-			rollbackSeAttiva("aggiornaConto");
-			throw eccezione;
-		} catch (Exception eccezione) {
-			log.error("errore inatteso in aggiornaConto, eseguo rollback", eccezione);
-			rollbackSeAttiva("aggiornaConto");
-			throw new BusinessException("Errore durante l'operazione aggiornaConto", eccezione);
-		} finally {
-			chiudiInSicurezza();
-			log.debug("uscita dal metodo aggiornaConto");
-		}
-	}
-
-	public void eliminaConto(Integer id) throws BusinessException {
-		log.debug("inizio metodo eliminaConto, id={}", id);
-		SqlSession sessione = getSqlSession();
-		try {
-			contoController.delete(sessione, id);
-			commit();
-		} catch (BusinessException eccezione) {
-			log.error("errore di business in eliminaConto, eseguo rollback", eccezione);
-			rollbackSeAttiva("eliminaConto");
-			throw eccezione;
-		} catch (Exception eccezione) {
-			log.error("errore inatteso in eliminaConto, eseguo rollback", eccezione);
-			rollbackSeAttiva("eliminaConto");
-			throw new BusinessException("Errore durante l'operazione eliminaConto", eccezione);
-		} finally {
-			chiudiInSicurezza();
-			log.debug("uscita dal metodo eliminaConto");
-		}
-	}
-
-	// ═════════════════════════════════════════ MOVIMENTO ═════════════════════════════════════════
+	// ═════════════════════════════════════════ MOVIMENTO
+	// ═════════════════════════════════════════
 
 	/**
 	 * ORCHESTRAZIONE cross-controller: la testa registra il movimento (tentacolo
-	 * Movimento) e poi fa APPLICARE l'effetto sul saldo del conto (tentacolo Conto), sulla
-	 * STESSA sessione. Un solo commit -> atomico. Fondi insufficienti -> 409 -> rollback.
+	 * Movimento) e poi fa APPLICARE l'effetto sul saldo del conto (tentacolo
+	 * Conto), sulla STESSA sessione. Un solo commit -> atomico. Fondi insufficienti
+	 * -> 409 -> rollback.
+	 *
+	 * AUTORIZZAZIONE: si opera sul PROPRIO conto (o si e' operatore). Senza questo
+	 * check un cliente potrebbe versare/prelevare sul conto di chiunque,
+	 * conoscendone il solo id.
 	 */
 	public MovimentoResponseDTO creaMovimento(MovimentoRequestDTO richiestaMovimentoDTO) throws BusinessException {
 		log.debug("inizio metodo creaMovimento");
-		SqlSession sessione = getSqlSession();
 		try {
-			Movimento movimento = movimentoController.registra(sessione, richiestaMovimentoDTO);
-			contoController.applicaMovimentoAlSaldo(sessione, movimento);
+			List<String> errori = new ArrayList<>();
+			// AUTENTICAZIONE (403) PRIMA di leggere il conto bersaglio: a un chiamante non
+			// identificato non si rivela via 404 se quell'id esiste (enumerazione).
+			Utente utenteDaVerificare = new UtenteController().findByEmail(getSqlSession(),
+					richiestaMovimentoDTO.getEmailChiamante().trim());
+			if (AutorizzazioneValidator.verificaRuoloEAttivazione(utenteDaVerificare, errori).size() > 0) {
+				throw new BusinessException(TipoErrore.ACCESSO_NEGATO, String.join("; ", errori));
+			}
+			// ora che il chiamante e' identificato, carico il conto bersaglio (404 se
+			// assente)
+			Conto contoBersaglio = contoController.caricaPerId(getSqlSession(), richiestaMovimentoDTO.getIdConto());
+			// AUTORIZZAZIONE sulla PROPRIETA' (403): opero sul MIO conto (o sono
+			// operatore),
+			// non su quello di chiunque conoscendone il solo id.
+			if (AutorizzazioneValidator
+					.verificaAutorizzazioneRuolo(utenteDaVerificare, contoBersaglio.getUtente().getId(), errori)
+					.size() > 0) {
+				throw new BusinessException(TipoErrore.ACCESSO_NEGATO, String.join("; ", errori));
+			}
+			// da qui la TRANSAZIONE: begin() avvolge SOLO le scritture
+			begin();
+			Movimento movimento = movimentoController.registra(getSqlSession(), richiestaMovimentoDTO);
+			contoController.applicaMovimentoAlSaldo(getSqlSession(), movimento);
 			commit();
 			return MovimentoConverter.convertiMovimentoInResponse(movimento);
 		} catch (BusinessException eccezione) {
@@ -299,18 +229,171 @@ public class CommonController extends SqlSessionHandler {
 	}
 
 	/**
-	 * ORCHESTRAZIONE cross-controller: la testa carica l'aggregato (tentacolo Movimento),
-	 * fa STORNARE l'effetto sul saldo (tentacolo Conto) e poi elimina la riga del
-	 * movimento, sulla STESSA sessione. Un solo commit -> atomico. Storno sotto zero ->
-	 * 409 -> rollback, niente eliminazione.
+	 * ORCHESTRAZIONE del BONIFICO, branch PRIVATO del dispatcher
+	 * {@link #eseguiPagamento} (tipo BONIFICO). Un bonifico NON e' un movimento, ne
+	 * sono DUE (BONIFICO_USCITA sul mittente, BONIFICO_ENTRATA sul destinatario): i
+	 * segni li mettono i tipi via CalcoloSaldo, l'importo inviato e' sempre
+	 * positivo.
+	 *
+	 * TUTTE le validazioni stanno PRIMA della transazione; begin() avvolge SOLO le
+	 * due scritture + commit (le validazioni leggono con getSqlSession(), che apre
+	 * la sessione pigramente, e commit() confermera' la STESSA sessione). L'ordine
+	 * non e' negoziabile, ed e' anche una scelta di sicurezza:
+	 * <ol>
+	 * <li>SINTATTICA (400): forma della richiesta, formato IBAN incluso;</li>
+	 * <li>ESISTENZA: i due conti letti UNA sola volta e riusati ovunque; un conto
+	 * inesistente per ora esce come 404 (EntitaNonTrovataException lasciata
+	 * propagare), la traduzione in 400 si aggiungera' dopo;</li>
+	 * <li>AUTORIZZAZIONE (403): fail-fast PRIMA di rivelare stato/saldo del conto,
+	 * cosi' un non-titolare non scopre nulla di un conto che non e' suo;</li>
+	 * <li>SOSTANZIALE (400): non-uguaglianza + capienza, sui conti gia' letti, DOPO
+	 * l'authz;</li>
+	 * <li>OPERATIVITA' di entrambi i conti (409), anch'essa dopo l'authz;</li>
+	 * <li>begin(), le due gambe, commit.</li>
+	 * </ol>
+	 * Ritorna il movimento di USCITA, quello che interessa a chi dispone il
+	 * bonifico.
 	 */
-	public void eliminaMovimento(Integer id) throws BusinessException {
-		log.debug("inizio metodo eliminaMovimento, id={}", id);
-		SqlSession sessione = getSqlSession();
+	private MovimentoResponseDTO eseguiBonifico(PagamentoRequestDTO pagamentoDto) throws BusinessException {
+		log.debug("inizio metodo eseguiBonifico, dto={}", pagamentoDto);
 		try {
-			Movimento movimento = movimentoController.caricaPerStorno(sessione, id);
-			contoController.stornaMovimentoDalSaldo(sessione, movimento);
-			movimentoController.rimuovi(sessione, id);
+			// valida sintattica
+			List<String> errori = new ArrayList<>();
+			if (PagamentoValidation.validaSintatticaBonifico(pagamentoDto, errori).size() > 0) {
+				throw new BusinessException(TipoErrore.VALIDAZIONE, String.join("; ", errori));
+			}
+			// AUTENTICAZIONE (403) PRIMA di toccare il DB dei conti: a un chiamante non
+			// identificato non si rivela via 404 se un conto/IBAN esiste (enumerazione).
+			Utente utenteDaVerificare = new UtenteController().findByEmail(getSqlSession(),
+					pagamentoDto.getEmailChiamante().trim());
+			if (AutorizzazioneValidator.verificaRuoloEAttivazione(utenteDaVerificare, errori).size() > 0) {
+				throw new BusinessException(TipoErrore.ACCESSO_NEGATO, String.join("; ", errori));
+			}
+			// ora che il chiamante e' identificato, carico i conti (404 se assenti)
+			Conto contoMittente = contoController.caricaPerId(getSqlSession(), pagamentoDto.getIdConto());
+			Conto contoDestinatario = contoController.caricaPerIban(getSqlSession(),
+					pagamentoDto.getIbanDestinatario().trim());
+			// autorizzazione sulla PROPRIETA' del conto + validazioni sostanziali
+			validazioniSostanzialiERuolo(pagamentoDto, utenteDaVerificare, contoMittente, contoDestinatario, errori);
+			// da qui la TRANSAZIONE: begin() e commit()
+			begin();
+			Double importo = pagamentoDto.getImporto();
+			Movimento movimentoUscita = eseguiPartePagamento(contoMittente.getId(),
+					TipoTransazioneCostanti.BONIFICO_USCITA, importo, pagamentoDto.getCausale());
+			eseguiPartePagamento(contoDestinatario.getId(), TipoTransazioneCostanti.BONIFICO_ENTRATA, importo,
+					pagamentoDto.getCausale());
+			commit();
+			return MovimentoConverter.convertiMovimentoInResponse(movimentoUscita);
+		} catch (ValidazioneException eccezione) {
+			log.error("errore tecnico nella validazione di eseguiBonifico, eseguo rollback", eccezione);
+			rollbackSeAttiva("eseguiBonifico");
+			throw eccezione;
+		} catch (BusinessException eccezione) {
+			log.error("errore di business in eseguiBonifico, eseguo rollback", eccezione);
+			rollbackSeAttiva("eseguiBonifico");
+			throw eccezione;
+		} catch (Exception eccezione) {
+			log.error("errore inatteso in eseguiBonifico, eseguo rollback", eccezione);
+			rollbackSeAttiva("eseguiBonifico");
+			throw new BusinessException("Errore durante l'operazione eseguiBonifico", eccezione);
+		} finally {
+			chiudiInSicurezza();
+			log.debug("uscita dal metodo eseguiBonifico");
+		}
+	}
+
+	private void validazioniSostanzialiERuolo(PagamentoRequestDTO pagamentoDto, Utente utenteDaVerificare,
+			Conto contoMittente, Conto contoDestinatario, List<String> errori) throws BusinessException {
+		// AUTORIZZAZIONE sulla PROPRIETA' (403): il chiamante gia' identificato deve
+		// poter operare sul conto mittente (operatore sempre, cliente solo il suo).
+		if (AutorizzazioneValidator
+				.verificaAutorizzazioneRuolo(utenteDaVerificare, contoMittente.getUtente().getId(), errori)
+				.size() > 0) {
+			throw new BusinessException(TipoErrore.ACCESSO_NEGATO, String.join("; ", errori));
+		}
+		// SOSTANZIALE (400): non-uguaglianza + capienza sui conti GIA' letti, DOPO
+		// l'auth, cosi' il saldo lo scopre solo chi puo' operare sul conto.
+		if (PagamentoValidation
+				.validaSostanzialeBonifico(contoMittente, contoDestinatario, pagamentoDto.getImporto(), errori)
+				.size() > 0) {
+			throw new BusinessException(TipoErrore.VALIDAZIONE, String.join("; ", errori));
+		}
+		// OPERATIVITA' (409, non 400): la richiesta e' ben formata e il chiamante e'
+		// autorizzato, e' lo STATO del conto (disattivato) a impedire l'operazione.
+		// Stesso status di validaContoAttivo (versamento/storno) e del Javadoc di
+		// ContoValidation: lo stesso "conto chiuso" non deve dare 409 da un endpoint e
+		// 400 da un altro.
+		if (ContoValidation.validaContiAttivi(contoMittente, contoDestinatario, errori).size() > 0) {
+			throw new BusinessException(TipoErrore.VIOLAZIONE_VINCOLO, String.join("; ", errori));
+		}
+	}
+
+	/**
+	 * ENDPOINT UNICO dei pagamenti: il DISPATCHER. Legge il {@code tipo} dal DTO
+	 * grasso e instrada verso l'orchestrazione giusta. NON possiede transazione:
+	 * begin/commit stanno nel metodo di tipo che chiama (eseguiBonifico ecc.),
+	 * cosi' il rollback resta di chi apre la transazione - qui non c'e' niente da
+	 * annullare.
+	 *
+	 * Due esiti distinti per due nature diverse: tipo assente o non riconosciuto ->
+	 * 400 (VALIDAZIONE), controllato PRIMA dello switch cosi' un valore garbage non
+	 * scivola nel default; tipo riconosciuto ma ancora da costruire (RID,
+	 * accredito, e i pagamenti in lavorazione) -> 501 (NON_IMPLEMENTATO): la
+	 * richiesta e' valida, manca il codice dietro.
+	 */
+	public MovimentoResponseDTO eseguiPagamento(PagamentoRequestDTO richiestaPagamentoDTO) throws BusinessException {
+		String tipo = richiestaPagamentoDTO.getTipo();
+		log.debug("inizio metodo eseguiPagamento, tipo={}", tipo);
+		if (null == tipo || !TipoPagamentoCostanti.TIPI_AMMESSI.contains(tipo)) {
+			throw new BusinessException(TipoErrore.VALIDAZIONE, "tipo pagamento non valido: " + tipo);
+		}
+		switch (tipo) {
+		case TipoPagamentoCostanti.BONIFICO:
+			return eseguiBonifico(richiestaPagamentoDTO);
+		// TODO: altri case
+		default:
+			throw new BusinessException(TipoErrore.NON_IMPLEMENTATO, "tipo pagamento non ancora disponibile: " + tipo);
+		}
+	}
+
+	private Movimento eseguiPartePagamento(Integer idConto, String descrizioneTipo, Double importo, String causale)
+			throws BusinessException {
+		TipoTransazione tipoTransazione = tipoTransazioneController.findByDescrizione(getSqlSession(), descrizioneTipo);
+		MovimentoRequestDTO richiestaMovimentoDTO = new MovimentoRequestDTO();
+		richiestaMovimentoDTO.setIdConto(idConto);
+		richiestaMovimentoDTO.setIdTipoTransazione(tipoTransazione.getId());
+		richiestaMovimentoDTO.setImporto(importo);
+		richiestaMovimentoDTO.setCausale(causale);
+		// registro movimento a DB prima di calcolare il saldo
+		Movimento movimento = movimentoController.registra(getSqlSession(), richiestaMovimentoDTO);
+		contoController.applicaMovimentoAlSaldo(getSqlSession(), movimento);
+		return movimento;
+	}
+
+	/**
+	 * ORCHESTRAZIONE cross-controller: la testa carica l'aggregato (tentacolo
+	 * Movimento), fa STORNARE l'effetto sul saldo (tentacolo Conto) e poi elimina
+	 * la riga del movimento, sulla STESSA sessione. Un solo commit -> atomico.
+	 * Storno sotto zero -> 409 -> rollback, niente eliminazione.
+	 *
+	 * Conto DISATTIVATO -> 409: la guardia e' dentro stornaMovimentoDalSaldo,
+	 * perche' lo storno e' a tutti gli effetti una scrittura sul saldo e un conto
+	 * chiuso non si muove nemmeno per correggere. Per stornare un movimento di un
+	 * conto disattivato lo si riattiva prima.
+	 */
+	public void eliminaMovimento(Integer id, String emailChiamante) throws BusinessException {
+		log.debug("inizio metodo eliminaMovimento, id={}", id);
+		try {
+			// operazione riservata all'operatore: autenticazione + ruolo ADMIN, PRIMA di begin()
+			List<String> erroriAutorizzazione = new ArrayList<>();
+			Utente utenteDaVerificare = new UtenteController().findByEmail(getSqlSession(), emailChiamante.trim());
+			if (AutorizzazioneValidator.verificaOperatore(utenteDaVerificare, erroriAutorizzazione).size() > 0) {
+				throw new BusinessException(TipoErrore.ACCESSO_NEGATO, String.join("; ", erroriAutorizzazione));
+			}
+			begin();
+			Movimento movimento = movimentoController.caricaPerStorno(getSqlSession(), id);
+			contoController.stornaMovimentoDalSaldo(getSqlSession(), movimento);
+			movimentoController.rimuovi(getSqlSession(), id);
 			commit();
 		} catch (BusinessException eccezione) {
 			log.error("errore di business in eliminaMovimento, eseguo rollback", eccezione);
@@ -324,5 +407,134 @@ public class CommonController extends SqlSessionHandler {
 			chiudiInSicurezza();
 			log.debug("uscita dal metodo eliminaMovimento");
 		}
+	}
+
+	// ═════════════════════════════════════════ DASHBOARD
+	// ═════════════════════════════════════════
+
+	/**
+	 * ORCHESTRAZIONE cross-controller di sola LETTURA: tutto cio' che serve alla
+	 * dashboard al mount, in UNA chiamata, al posto delle due o tre di prima.
+	 *
+	 * Sta qui e non in un tentacolo perche' attinge a TRE tentacoli diversi
+	 * (Utente, Conto, TipoTransazione) e non e' ricomponibile dentro nessuno di
+	 * essi. Notare che "tocca piu' tabelle" non sarebbe bastato: anche getAllConti
+	 * ne joina cinque e resta autonomo, perche' e' un aggregato solo.
+	 *
+	 * UNICA lettura della testa, quindi NIENTE begin() ne' commit(): non c'e' nulla
+	 * da rendere atomico. Resta il chiudiInSicurezza() nel finally, come in ogni
+	 * altro metodo che apre una sessione.
+	 *
+	 * Il contenuto lo decide il RUOLO, non il client:
+	 * <ul>
+	 * <li>OPERATORE: una PAGINA di utenti, ciascuno col CONTEGGIO dei suoi conti,
+	 * piu' il totale. I conti veri NON si caricano - e' il punto dell'endpoint: al
+	 * mount nessun conto, e quelli di un utente si chiedono quando si apre la sua
+	 * riga;</li>
+	 * <li>CLIENTE: i suoi conti e i tipi transazione, che gli servono per tradurre
+	 * DEPOSITO/PRELIEVO/PAGAMENTO nel rispettivo id.</li>
+	 * </ul>
+	 * Il ramo che non compete al chiamante resta null, non lista vuota.
+	 *
+	 * offset e limite valgono SOLO per il ramo operatore: i conti di un cliente
+	 * sono due o tre, paginarli sarebbe cerimonia senza guadagno. Al cliente
+	 * arrivano tutti e i due parametri vengono ignorati.
+	 */
+	public DashboardResponseDTO getDashboard(String emailChiamante, Integer offset, Integer limite)
+			throws BusinessException {
+		log.debug("inizio metodo getDashboard, offset={}, limite={}", offset, limite);
+		try {
+			// niente begin(): lettura. identifica respinge gia' utente disattivato E ruolo
+			// non leggibile, quindi qui il chiamante ha SEMPRE un ruolo su cui decidere
+			// quale meta' della dashboard comporre: nessuna vista servita "a indovinare"
+			List<String> erroriAutorizzazione = new ArrayList<>();
+			Utente utenteDaVerificare = new UtenteController().findByEmail(getSqlSession(), emailChiamante.trim());
+			if (AutorizzazioneValidator.verificaRuoloEAttivazione(utenteDaVerificare, erroriAutorizzazione).size() > 0) {
+				throw new BusinessException(TipoErrore.ACCESSO_NEGATO, String.join("; ", erroriAutorizzazione));
+			}
+			// autorizzato il chiamante, preparo per frontend dashboard operatore o utente
+			DashboardResponseDTO dashboard = AutorizzazioneValidator.isOperatore(utenteDaVerificare)
+					? componiPerOperatore(offset, limite)
+					: componiPerCliente(utenteDaVerificare);
+			log.debug("dashboard composta per {} con ruolo {}", emailChiamante,
+					utenteDaVerificare.getRuolo().getDescrizione());
+			return dashboard;
+		} catch (BusinessException eccezione) {
+			log.error("errore di business in getDashboard", eccezione);
+			throw eccezione;
+		} catch (Exception eccezione) {
+			log.error("errore inatteso in getDashboard", eccezione);
+			throw new BusinessException("Errore durante l'operazione getDashboard", eccezione);
+		} finally {
+			chiudiInSicurezza();
+			log.debug("uscita dal metodo getDashboard");
+		}
+	}
+
+	/**
+	 * Ramo OPERATORE della dashboard: una PAGINA di utenti col conteggio dei conti,
+	 * piu' il totale. La paginazione si valida QUI, dove e' l'unico posto che la
+	 * usa: nel ramo cliente non serve, e un limite fuori scala non deve respingere
+	 * chi non lo sta usando. Errori di paginazione -> 400.
+	 */
+	private DashboardResponseDTO componiPerOperatore(Integer offset, Integer limite) throws BusinessException {
+		// lancia da sola se offset/limite non sono validi: niente isEmpty() qui
+		PaginazioneValidation.validaPaginazione(offset, limite, new ArrayList<>());
+		DashboardResponseDTO dashboard = new DashboardResponseDTO();
+		dashboard.setUtenti(utenteController.findPaginaUtenti(getSqlSession(), offset, limite));
+		dashboard.setTotaleUtenti(utenteController.contaUtenti(getSqlSession()));
+		return dashboard;
+	}
+
+	/**
+	 * Ramo CLIENTE della dashboard: i suoi conti visibili e i tipi transazione.
+	 * Niente paginazione (i conti di un cliente sono due o tre) e nessuna vista
+	 * dell'operatore.
+	 */
+	private DashboardResponseDTO componiPerCliente(Utente chiamante) throws BusinessException {
+		DashboardResponseDTO dashboard = new DashboardResponseDTO();
+		dashboard.setConti(contiVisibiliAlCliente(chiamante));
+		dashboard.setTipiTransazione(tipiTransazioneInResponse());
+		return dashboard;
+	}
+
+	/**
+	 * I conti che il CLIENTE puo' vedere: i suoi ED attivi. Il criterio non e'
+	 * scritto qui, e' ContoValidation.isVisibileAlCliente - la stessa riga che usa
+	 * getAllConti, cosi' la regola resta in un posto solo e le due strade non
+	 * possono divergere.
+	 *
+	 * Passa dal metodo INTERNO findAll del tentacolo, sulla sessione della testa:
+	 * quello AUTONOMO aprirebbe una seconda sessione.
+	 */
+	private List<ContoResponseDTO> contiVisibiliAlCliente(Utente chiamante) throws BusinessException {
+		List<ContoResponseDTO> contiTrovati = contoController.findAll(getSqlSession());
+		List<ContoResponseDTO> contiDelChiamante = new ArrayList<>();
+		for (ContoResponseDTO conto : contiTrovati) {
+			if (ContoValidation.isVisibileAlCliente(conto, chiamante.getId())) {
+				contiDelChiamante.add(conto);
+			}
+		}
+		log.debug("cliente {}: {} conti attivi su {}", chiamante.getEmail(), contiDelChiamante.size(),
+				contiTrovati.size());
+		return contiDelChiamante;
+	}
+
+	/**
+	 * I tipi transazione nella forma di risposta. Il tentacolo li da' come MODEL -
+	 * il suo endpoint pubblico li espone cosi' - mentre la dashboard e' fatta di
+	 * DTO, e BancaUtility non puo' vedere i model. Conversione a mano, come gia' fa
+	 * MovimentoConverter per il tipo annidato: sono due campi, e un
+	 * TipoTransazioneConverter avrebbe senso solo se servisse anche altrove.
+	 */
+	private List<TipoTransazioneResponseDTO> tipiTransazioneInResponse() throws BusinessException {
+		List<TipoTransazioneResponseDTO> tipiResponseDTO = new ArrayList<>();
+		for (TipoTransazione tipoTransazione : tipoTransazioneController.findAll(getSqlSession())) {
+			TipoTransazioneResponseDTO tipoResponseDTO = new TipoTransazioneResponseDTO();
+			tipoResponseDTO.setId(tipoTransazione.getId());
+			tipoResponseDTO.setDescrizione(tipoTransazione.getDescrizione());
+			tipiResponseDTO.add(tipoResponseDTO);
+		}
+		return tipiResponseDTO;
 	}
 }

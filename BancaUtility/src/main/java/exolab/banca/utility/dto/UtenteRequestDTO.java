@@ -1,5 +1,7 @@
 package exolab.banca.utility.dto;
 
+import java.time.LocalDate;
+
 /**
  * DTO di INPUT per la creazione di un Utente.
  *
@@ -16,8 +18,25 @@ public class UtenteRequestDTO {
 	private String cognome;
 	private String email;
 	private String cf;
+	// il client la manda come "YYYY-MM-DD"; JSON-B la mappa su LocalDate (ISO by default)
+	private LocalDate dataNascita;
 	private String password;
 	private Integer ruoloId;
+	/**
+	 * Email di CHI sta chiamando (la manda il frontend), da non confondere con
+	 * {@link #email}, che e' l'utente BERSAGLIO della create/update. Identifica il
+	 * chiamante: il suo RUOLO non e' qui e non deve esserci mai - lo rilegge il
+	 * backend da DB. Non si valorizza sul login (li' il chiamante e' anonimo).
+	 */
+	private String emailChiamante;
+
+	public String getEmailChiamante() {
+		return emailChiamante;
+	}
+
+	public void setEmailChiamante(String emailChiamante) {
+		this.emailChiamante = emailChiamante;
+	}
 
 	public Integer getId() {
 		return id;
@@ -59,6 +78,14 @@ public class UtenteRequestDTO {
 		this.cf = cf;
 	}
 
+	public LocalDate getDataNascita() {
+		return dataNascita;
+	}
+
+	public void setDataNascita(LocalDate dataNascita) {
+		this.dataNascita = dataNascita;
+	}
+
 	public String getPassword() {
 		return password;
 	}
@@ -79,6 +106,7 @@ public class UtenteRequestDTO {
 	public String toString() {
 		// password volutamente esclusa (dato sensibile)
 		return "UtenteRequestDTO [id=" + id + ", nome=" + nome + ", cognome=" + cognome + ", email=" + email + ", cf="
-				+ cf + ", ruoloId=" + ruoloId + "]";
+				+ cf + ", dataNascita=" + dataNascita + ", ruoloId=" + ruoloId + ", emailChiamante=" + emailChiamante
+				+ "]";
 	}
 }

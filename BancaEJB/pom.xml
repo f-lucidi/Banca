@@ -45,14 +45,20 @@
 		</dependency>
 	</dependencies>
 
-	<!-- Attiva il plugin che impacchetta l'EJB (versione/config ereditate
-	     dal pluginManagement del parent). -->
 	<build>
 		<plugins>
+			<!-- Allinea la versione EJB del plugin al facet Eclipse (jst.ejb 3.2):
+			     senza <ejbVersion>, maven-ejb-plugin usa il suo default 2.1 e m2e
+			     prova a portare il facet a 2.1, cosa impossibile da 3.2 -> errore
+			     "Cannot change version of project facet EJB Module to 2.1". -->
 			<plugin>
 				<groupId>org.apache.maven.plugins</groupId>
 				<artifactId>maven-ejb-plugin</artifactId>
+				<configuration>
+					<ejbVersion>3.2</ejbVersion>
+				</configuration>
 			</plugin>
 		</plugins>
 	</build>
+
 </project>

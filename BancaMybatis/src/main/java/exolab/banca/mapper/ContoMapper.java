@@ -2,6 +2,8 @@ package exolab.banca.mapper;
 
 import java.util.List;
 
+import org.apache.ibatis.annotations.Param;
+
 import exolab.banca.model.Conto;
 
 /**
@@ -22,9 +24,30 @@ public interface ContoMapper {
 	 */
 	void aggiornaSaldo(Conto conto);
 
-	void delete(Integer id);
+	/**
+	 * Aggiorna il SOLO stato del conto. E' l'UNICO punto in cui la colonna ID_STATO
+	 * viene scritta: insert/update del conto la escludono. Lo usa disattivaConto, che
+	 * disattiva invece di cancellare.
+	 */
+	void aggiornaStato(@Param("id") Integer id, @Param("idStato") Integer idStato);
+
+	/**
+	 * Aggiorna lo stato di TUTTI i conti di un utente: serve alla cascata di
+	 * disattivaUtente/riattivaUtente (un solo UPDATE invece di N).
+	 */
+	void aggiornaStatoPerUtente(@Param("idUtente") Integer idUtente, @Param("idStato") Integer idStato);
 
 	Conto findById(Integer id);
 
+	/** Lookup per IBAN (serve al bonifico: il destinatario si indica per IBAN). */
+	Conto findByIban(String iban);
+
 	List<Conto> findAll();
+
+	/**
+	 * I conti di UN utente, chiusi compresi. La usa la dashboard dell'operatore quando
+	 * espande la riga: al mount i conti non si caricano, di ogni utente basta il
+	 * conteggio. Un solo parametro scalare -> nessun @Param necessario.
+	 */
+	List<Conto> findByUtente(Integer idUtente);
 }

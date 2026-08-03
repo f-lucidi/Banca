@@ -1,19 +1,33 @@
 package exolab.banca.rest.endpoints;
 
+import java.net.HttpURLConnection;
+
 import exolab.banca.utility.dto.ResponseDTO;
+// TipoErrore non e' usato dal codice, solo dai {@link} del javadoc: l'import serve
+// perche' quei riferimenti restino navigabili
+import exolab.banca.utility.errors.TipoErrore;
 
 /**
  * Costruisce il ResponseDTO.
  *
- * RESPONSABILITA' RIDOTTA: questo builder NON decide lo status HTTP; lo riceve
- * dal chiamante (l'endpoint ApiImpl), che lo sceglie esplicitamente nel catch
- * usando le costanti di HttpURLConnection. Cosi' leggendo un ApiImpl si capisce
- * subito quale status produce ogni ramo di errore, senza entrare qui.
+ * Sui casi POSITIVI lo status lo riceve dal chiamante (200 per letture e
+ * aggiornamenti, 201 per creazioni): leggendo un ApiImpl si vede subito cosa
+ * produce, senza entrare qui.
  *
- * Tre metodi pubblici, due casi:
- *   - build          -> risposta positiva con dati (200 o 201)
- *   - buildMessaggio -> risposta positiva senza dati (es. delete con messaggio)
- *   - buildErrore    -> risposta negativa con messaggio di errore
+ * Sui casi NEGATIVI l'endpoint passa lo status che l'eccezione si porta dietro:
+ * {@code eccezione.getTipo().getStatusCode()}. La corrispondenza natura -> codice non
+ * si calcola piu' da nessuna parte, e' dichiarata in {@link TipoErrore} accanto al
+ * nome di ogni valore. Prima la scelta era ripetuta in ogni ApiImpl, con una catena
+ * di sei catch per metodo, uno per sottoclasse di BusinessException; poi era uno
+ * switch qui dentro; ora non c'e' piu' nessuno switch da nessuna parte.
+ *
+ * DUE metodi pubblici, distinti solo da cosa mettono nell'envelope:
+ *   - build         -> risposta con DATI (200 o 201)
+ *   - buildRisposta -> risposta di solo MESSAGGIO; l'esito (success) lo deduce dallo
+ *                      statusCode, quindi vale sia per i casi positivi (es. delete
+ *                      riuscita) sia per quelli negativi. E' l'unica via per gli
+ *                      errori: sia il ramo BusinessException sia il catch (Exception)
+ *                      finale passano di qui, e la simmetria fra i due si legge.
  *
  * Classe di soli metodi statici: non e' un bean, non si istanzia.
  */
@@ -34,20 +48,18 @@ public final class CostruttoreRisposta {
 		return risposta;
 	}
 
-	/** Risposta positiva senza dati, solo messaggio (success=true). */
-	public static ResponseDTO buildMessaggio(String messaggio, int statusCode) {
+	/**
+	 * Risposta di solo MESSAGGIO, positiva o negativa
+	
+	 */
+	public static ResponseDTO buildRisposta(String messaggio, int statusCode) {
 		ResponseDTO risposta = new ResponseDTO();
 		risposta.setMessage(messaggio);
 		risposta.setStatusCode(statusCode);
+		if (statusCode >= HttpURLConnection.HTTP_BAD_REQUEST) {
+			risposta.setSuccess(false);
+		}
 		return risposta;
 	}
 
-	/** Risposta negativa (success=false). */
-	public static ResponseDTO buildErrore(String messaggio, int statusCode) {
-		ResponseDTO risposta = new ResponseDTO();
-		risposta.setSuccess(false);
-		risposta.setMessage(messaggio);
-		risposta.setStatusCode(statusCode);
-		return risposta;
-	}
 }

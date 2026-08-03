@@ -5,7 +5,7 @@ import org.apache.logging.log4j.Logger;
 
 import exolab.banca.utility.constants.TipoTransazioneCostanti;
 import exolab.banca.utility.errors.BusinessException;
-import exolab.banca.utility.errors.SaldoInsufficienteException;
+import exolab.banca.utility.errors.TipoErrore;
 import exolab.banca.utility.errors.ValidazioneException;
 
 /**
@@ -22,8 +22,9 @@ import exolab.banca.utility.errors.ValidazioneException;
  * sono ADDEBITI (-). L'importo in ingresso e' sempre positivo.
  *
  * Regola invariante: il saldo non puo' mai scendere sotto zero (CHECK SALDO &gt;= 0
- * sul DB). Se l'operazione lo violerebbe si lancia {@link SaldoInsufficienteException}
- * PRIMA di toccare il DB, cosi' il movimento non viene nemmeno salvato.
+ * sul DB). Se l'operazione lo violerebbe si lancia un errore di tipo
+ * {@link TipoErrore#SALDO_INSUFFICIENTE} PRIMA di toccare il DB, cosi' il movimento
+ * non viene nemmeno salvato.
  */
 public class CalcoloSaldo {
 	private static final Logger log = LogManager.getLogger(CalcoloSaldo.class);
@@ -31,7 +32,7 @@ public class CalcoloSaldo {
 	/**
 	 * Saldo dopo aver APPLICATO il movimento (create). Fa tutto: accredito somma
 	 * l'importo, addebito lo sottrae (il segno lo decide il tipo), e verifica che il
-	 * risultato non sia negativo (altrimenti SaldoInsufficienteException -> 409). Un
+	 * risultato non sia negativo (altrimenti TipoErrore.SALDO_INSUFFICIENTE -> 409). Un
 	 * tipo non riconosciuto e' un errore di validazione (-> 400).
 	 */
 	public Double saldoDopoApplicazione(Double saldoAttuale, Double importo, String descrizioneTipo)
@@ -50,7 +51,7 @@ public class CalcoloSaldo {
 			}
 			// guardia: il saldo non puo' scendere sotto zero (CHECK SALDO >= 0 sul DB)
 			if (nuovoSaldo < 0) {
-				throw new SaldoInsufficienteException("Saldo insufficiente per eseguire l'operazione");
+				throw new BusinessException(TipoErrore.SALDO_INSUFFICIENTE, "Saldo insufficiente per eseguire l'operazione");
 			}
 			log.debug("nuovo saldo calcolato: {}", nuovoSaldo);
 			return nuovoSaldo;

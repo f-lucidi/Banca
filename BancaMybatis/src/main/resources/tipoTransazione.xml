@@ -18,6 +18,20 @@
 
 	</select>
 
+	<!-- Lookup per DESCRIZIONE: serve al bonifico, che deve risolvere da se' i tipi
+	     BONIFICO_USCITA e BONIFICO_ENTRATA senza farsi passare gli id dal client. -->
+	<select id="findByDescrizione" resultMap="tipoTransazioneMap" parameterType="String">
+
+		SELECT
+
+			t.ID AS tipo_ID,
+			t.DESCRIZIONE AS tipo_DESCRIZIONE
+
+			FROM tipo_transazione t
+			WHERE t.DESCRIZIONE = #{descrizione}
+
+	</select>
+
 	<select id="findAll" resultMap="tipoTransazioneMap" >
 
 		SELECT

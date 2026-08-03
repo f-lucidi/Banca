@@ -1,5 +1,6 @@
 package exolab.banca.model;
 
+import java.time.LocalDate;
 import java.util.Objects;
 
 /**
@@ -22,9 +23,22 @@ public class Utente {
 	private String cognome;
 	private String email;
 	private String cf;
+	// DATA_NASCITA: nullable a DB per ora (i vecchi utenti non ce l'hanno). Come PASSWORD
+	// e ID_STATO NON e' aggiornabile: si scrive solo in insert, l'update la esclude.
+	private LocalDate dataNascita;
 	private String password;
 	// FK ID_RUOLO mappata come associazione: obbligatoria (colonna NOT NULL)
 	private Ruolo ruolo;
+	// FK ID_STATO mappata come associazione: obbligatoria (NOT NULL, DEFAULT 1 = attivo).
+	// NON si scrive con insert/update: cambia solo via disattiva/riattiva
+	private Stato stato;
+	/**
+	 * Quanti conti ha l'utente. NON e' una colonna di UTENTE: e' un valore DERIVATO,
+	 * calcolato con una COUNT sui conti e valorizzato dalla sola findPaginaUtenti
+	 * di dashboard.xml. Tutte le altre select lo lasciano null, e insert/update non lo
+	 * scrivono mai (non esiste una colonna dove scriverlo).
+	 */
+	private Integer numeroConti;
 
 	public Utente() {
 	}
@@ -78,6 +92,14 @@ public class Utente {
 		this.cf = cf;
 	}
 
+	public LocalDate getDataNascita() {
+		return dataNascita;
+	}
+
+	public void setDataNascita(LocalDate dataNascita) {
+		this.dataNascita = dataNascita;
+	}
+
 	public String getPassword() {
 		return password;
 	}
@@ -94,11 +116,27 @@ public class Utente {
 		this.ruolo = ruolo;
 	}
 
+	public Stato getStato() {
+		return stato;
+	}
+
+	public void setStato(Stato stato) {
+		this.stato = stato;
+	}
+
+	public Integer getNumeroConti() {
+		return numeroConti;
+	}
+
+	public void setNumeroConti(Integer numeroConti) {
+		this.numeroConti = numeroConti;
+	}
+
 	@Override
 	public String toString() {
 		// password volutamente esclusa (dato sensibile): l'entity viene loggata
 		return "Utente [id=" + id + ", nome=" + nome + ", cognome=" + cognome + ", email=" + email + ", cf=" + cf
-				+ ", ruolo=" + ruolo + "]";
+				+ ", dataNascita=" + dataNascita + ", ruolo=" + ruolo + ", stato=" + stato + "]";
 	}
 
 	// identita' per id (come le entity di Libreria): stabile e senza rischio di

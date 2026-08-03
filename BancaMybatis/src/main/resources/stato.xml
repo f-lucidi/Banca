@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+  PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!-- questo è il nome dell'interfaccia di riferimento che collega java a questo xml -->
+<mapper namespace="exolab.banca.mapper.StatoMapper">
+
+	<select id="findById" resultMap="statoMap" parameterType="Integer">
+
+		SELECT
+
+			s.ID AS stato_ID,
+			s.DESCRIZIONE_STATO AS stato_DESCRIZIONE_STATO
+
+			FROM stato s
+			WHERE s.ID = #{id}
+
+	</select>
+
+	<select id="findAll" resultMap="statoMap">
+
+		SELECT
+
+			s.ID AS stato_ID,
+			s.DESCRIZIONE_STATO AS stato_DESCRIZIONE_STATO
+
+			FROM stato s
+
+	</select>
+
+<!-- 	"id" è il nome di questo mapping, "type" è l'oggetto che restituirà -->
+<!-- 	"property" è il nome della proprietà nella classe java, column è l'ALIAS scritto nella query -->
+	<resultMap id="statoMap" type="exolab.banca.model.Stato">
+		<result property="id" column="stato_ID" />
+		<result property="descrizioneStato" column="stato_DESCRIZIONE_STATO" />
+<!-- 	Stato è una tabella semplice (nessuna relazione): niente <collection>/<association> -->
+	</resultMap>
+</mapper>

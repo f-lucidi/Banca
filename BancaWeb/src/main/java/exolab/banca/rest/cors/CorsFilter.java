@@ -71,7 +71,7 @@ public class CorsFilter implements ContainerRequestFilter, ContainerResponseFilt
                        ContainerResponseContext responseContext) throws IOException {
         responseContext.getHeaders().add("Access-Control-Allow-Origin", ORIGINE_CONSENTITA);
         responseContext.getHeaders().add("Access-Control-Allow-Methods", "GET, POST");
-        responseContext.getHeaders().add("Access-Control-Allow-Headers", "Content-Type, Authorization");
+        responseContext.getHeaders().add("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Utente-Id");
         responseContext.getHeaders().add("Access-Control-Max-Age", "3600");
 
         // Stampa diagnostica: confermiamo che gli header CORS sono stati aggiunti alla

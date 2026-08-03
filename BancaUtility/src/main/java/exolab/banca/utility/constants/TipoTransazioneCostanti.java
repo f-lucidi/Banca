@@ -29,13 +29,22 @@ public interface TipoTransazioneCostanti {
 	/** Bonifico disposto verso altri: ADDEBITO (-). */
 	String BONIFICO_USCITA = "BONIFICO_USCITA";
 
-	/** Pagamento (es. POS, bollettino): ADDEBITO (-). */
+	/** Pagamento generico (es. POS): ADDEBITO (-). */
 	String PAGAMENTO = "PAGAMENTO";
+
+	/** Ricarica telefonica: ADDEBITO (-). */
+	String RICARICA = "RICARICA";
+
+	/** Pagamento modello F24 (tributi): ADDEBITO (-). */
+	String F24 = "F24";
+
+	/** Pagamento di un bollettino/avviso PagoPA: ADDEBITO (-). */
+	String BOLLETTINO = "BOLLETTINO";
 
 	// liste immutabili dei tipi per segno: List.of crea la lista dagli elementi passati
 	/** Tipi che ACCREDITANO (+) il conto. */
 	List<String> ACCREDITI = List.of(DEPOSITO, BONIFICO_ENTRATA);
 
 	/** Tipi che ADDEBITANO (-) il conto. */
-	List<String> ADDEBITI = List.of(PRELIEVO, BONIFICO_USCITA, PAGAMENTO);
+	List<String> ADDEBITI = List.of(PRELIEVO, BONIFICO_USCITA, PAGAMENTO, RICARICA, F24, BOLLETTINO);
 }

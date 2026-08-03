@@ -1,5 +1,7 @@
 package exolab.banca.utility.dto;
 
+import java.time.LocalDate;
+
 /**
  * DTO di RISPOSTA per l'Utente: la forma con cui l'utente esce dalle API.
  *
@@ -13,7 +15,17 @@ public class UtenteResponseDTO {
 	private String cognome;
 	private String email;
 	private String cf;
+	private LocalDate dataNascita;
 	private RuoloResponseDTO ruolo;
+	// stato annidato (1 attivo / 2 disattivato): e' quello su cui l'operatore vede il flag
+	private StatoResponseDTO stato;
+	/**
+	 * Quanti conti ha l'utente, chiusi compresi. Valorizzato SOLO dalla dashboard
+	 * dell'operatore, che con questo conteggio evita di caricare i conti di tutti al
+	 * mount: i conti veri li chiede al click sulla riga. Altrove (getUtenteById, login)
+	 * resta null, perche' la query di provenienza non lo calcola.
+	 */
+	private Integer numeroConti;
 
 	public Integer getId() {
 		return id;
@@ -55,6 +67,14 @@ public class UtenteResponseDTO {
 		this.cf = cf;
 	}
 
+	public LocalDate getDataNascita() {
+		return dataNascita;
+	}
+
+	public void setDataNascita(LocalDate dataNascita) {
+		this.dataNascita = dataNascita;
+	}
+
 	public RuoloResponseDTO getRuolo() {
 		return ruolo;
 	}
@@ -63,9 +83,26 @@ public class UtenteResponseDTO {
 		this.ruolo = ruolo;
 	}
 
+	public StatoResponseDTO getStato() {
+		return stato;
+	}
+
+	public void setStato(StatoResponseDTO stato) {
+		this.stato = stato;
+	}
+
+	public Integer getNumeroConti() {
+		return numeroConti;
+	}
+
+	public void setNumeroConti(Integer numeroConti) {
+		this.numeroConti = numeroConti;
+	}
+
 	@Override
 	public String toString() {
 		return "UtenteResponseDTO [id=" + id + ", nome=" + nome + ", cognome=" + cognome + ", email=" + email + ", cf="
-				+ cf + ", ruolo=" + ruolo + "]";
+				+ cf + ", dataNascita=" + dataNascita + ", ruolo=" + ruolo + ", stato=" + stato + ", numeroConti="
+				+ numeroConti + "]";
 	}
 }

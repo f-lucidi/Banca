@@ -1,11 +1,13 @@
-package exolab.banca.rest;
+package exolab.banca.rest.interfaces;
 
-import javax.ws.rs.GET;
+import javax.ws.rs.Consumes;
+import javax.ws.rs.POST;
 import javax.ws.rs.Path;
 import javax.ws.rs.Produces;
 import javax.ws.rs.core.MediaType;
 
 import exolab.banca.utility.constants.ApiPaths;
+import exolab.banca.utility.dto.ChiamanteRequestDTO;
 import exolab.banca.utility.dto.ResponseDTO;
 
 /**
@@ -21,8 +23,13 @@ import exolab.banca.utility.dto.ResponseDTO;
 @Produces(MediaType.APPLICATION_JSON)
 public interface TipoTransazioneApi {
 
-	/** GET /api/tipiTransazione/getAllTipi  ->  tutti i tipi transazione */
-	@GET
+	/**
+	 * POST /api/tipiTransazione/getAllTipi  ->  tutti i tipi (serve alla dashboard cliente).
+	 * POST pur essendo una lettura: il chiamante viaggia nel BODY, non in query string,
+	 * per non lasciare l'email nei log e nella cronologia.
+	 */
+	@POST
 	@Path(ApiPaths.ALL_TIPI)
-	ResponseDTO getAll();
+	@Consumes(MediaType.APPLICATION_JSON)
+	ResponseDTO getAllTipiTransazione(ChiamanteRequestDTO richiestaChiamanteDTO);
 }

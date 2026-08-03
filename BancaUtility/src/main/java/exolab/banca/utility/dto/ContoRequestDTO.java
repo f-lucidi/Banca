@@ -15,6 +15,20 @@ public class ContoRequestDTO {
 	private String intestatario;
 	private Integer idUtente;
 	private Integer idCarta;
+	/**
+	 * Email di CHI sta chiamando (la manda il frontend), da non confondere con
+	 * idUtente, che e' il TITOLARE del conto. Identifica il chiamante: il suo RUOLO
+	 * non e' qui e non deve esserci mai - lo rilegge il backend da DB.
+	 */
+	private String emailChiamante;
+
+	public String getEmailChiamante() {
+		return emailChiamante;
+	}
+
+	public void setEmailChiamante(String emailChiamante) {
+		this.emailChiamante = emailChiamante;
+	}
 
 	public Integer getId() {
 		return id;
@@ -59,6 +73,6 @@ public class ContoRequestDTO {
 	@Override
 	public String toString() {
 		return "ContoRequestDTO [id=" + id + ", iban=" + iban + ", intestatario=" + intestatario + ", idUtente="
-				+ idUtente + ", idCarta=" + idCarta + "]";
+				+ idUtente + ", idCarta=" + idCarta + ", emailChiamante=" + emailChiamante + "]";
 	}
 }

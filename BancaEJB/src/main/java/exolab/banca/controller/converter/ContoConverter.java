@@ -11,11 +11,11 @@ import exolab.banca.model.Conto;
 import exolab.banca.model.Utente;
 import exolab.banca.utility.dto.ContoRequestDTO;
 import exolab.banca.utility.dto.ContoResponseDTO;
+import exolab.banca.utility.dto.StatoResponseDTO;
 import exolab.banca.utility.errors.BusinessException;
-import exolab.banca.utility.errors.ValidazioneException;
 
 /**
- * Convertitore DTO <-> entity per il Conto. Converter PURO (nessuna SqlSession).
+ * Convertitore {@code DTO <-> entity} per il Conto. Converter PURO (nessuna SqlSession).
  *
  * In ingresso valorizza le FK come "scheletri" (solo id): utente (obbligatorio) e
  * carta (opzionale, id null se assente). Il SALDO non viene toccato: alla create
@@ -31,12 +31,17 @@ public class ContoConverter {
 		// utility class: solo metodi statici
 	}
 
-	/** DTO di richiesta -> entity "scheletro" (utente/carta con solo id). */
+	/**
+	 * DTO di richiesta -> entity "scheletro" (utente/carta con solo id).
+	 *
+	 * NON valida la richiesta: la non-nullita' del DTO la garantisce
+	 * {@code ContoValidation.validaConto} (o validaContoUpdate), che il controller
+	 * chiama PRIMA di arrivare qui. Un converter converte; giudicare l'input e' delle
+	 * *Validation, e duplicare qui il controllo significava tenere la stessa regola
+	 * in due posti.
+	 */
 	public static Conto convertiRichiestaInConto(ContoRequestDTO richiestaContoDTO) throws BusinessException {
 		log.debug("inizio metodo convertiRichiestaInConto, dto={}", richiestaContoDTO);
-		if (null == richiestaContoDTO) {
-			throw new ValidazioneException("Richiesta conto non valorizzata");
-		}
 		Conto contoEntity = new Conto();
 		// id presente solo in update; in create resta null (l'INSERT lo ignora, useGeneratedKeys)
 		contoEntity.setId(richiestaContoDTO.getId());
@@ -81,6 +86,16 @@ public class ContoConverter {
 		// carta annidata (opzionale): riuso CartaConverter (che esclude pin/cvv)
 		if (null != contoEntity.getCarta()) {
 			contoResponseDTO.setCarta(CartaConverter.convertiCartaInResponse(contoEntity.getCarta()));
+		}
+		// stato annidato: e' il dato su cui il frontend distingue il conto disattivato,
+		// che solo l'operatore vede (al cliente i disattivati non arrivano proprio)
+		if (null != contoEntity.getStato()) {
+			StatoResponseDTO statoResponseDTO = new StatoResponseDTO();
+			statoResponseDTO.setId(contoEntity.getStato().getId());
+			statoResponseDTO.setDescrizioneStato(contoEntity.getStato().getDescrizioneStato());
+			contoResponseDTO.setStato(statoResponseDTO);
+		} else {
+			log.debug("stato nullo, response senza stato");
 		}
 
 		log.debug("response convertita: {}", contoResponseDTO);
