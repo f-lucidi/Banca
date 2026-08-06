@@ -12,6 +12,13 @@
 -- codice (StatoCostanti/RuoloCostanti) e li fissa il seed.
 -- ============================================================================
 
+-- gvenzl esegue gli script di init come SYS nel CDB ROOT (vedi sua doc): senza
+-- questo cambio di contesto le tabelle nascerebbero nel container sbagliato e
+-- l'app (che si connette a FREEPDB1 come BANCA) non le vedrebbe -> ORA-00942.
+-- Entriamo nella PDB applicativa e creiamo gli oggetti nello schema BANCA.
+ALTER SESSION SET CONTAINER = FREEPDB1;
+ALTER SESSION SET CURRENT_SCHEMA = BANCA;
+
 -- Stato di conti e utenti: 1 attivo, 2 disattivato (contratto: StatoCostanti)
 CREATE TABLE stato (
     id                NUMBER        PRIMARY KEY,

@@ -9,7 +9,14 @@
   user/password: l'APP_USER creato dal container Oracle (vedi docker-compose.yml).
 -->
 <datasources xmlns="http://www.jboss.org/ironjacamar/schema">
-    <datasource jndi-name="java:/BancaDS" pool-name="BancaDS" enabled="true" use-java-context="true">
+    <!--
+      jta="false": l'app gestisce le transazioni A MANO con MyBatis (SqlSessionHandler:
+      begin/commit/rollback nei controller). Con un datasource JTA (il default), sotto
+      un EJB @Stateful la connessione e' arruolata nella transazione del container e
+      IronJacamar VIETA il commit/rollback manuale -> IJ031021 su ogni scrittura. Con
+      jta="false" la connessione NON e' arruolata e MyBatis governa la sua transazione.
+    -->
+    <datasource jta="false" jndi-name="java:/BancaDS" pool-name="BancaDS" enabled="true" use-java-context="true">
         <connection-url>jdbc:oracle:thin:@oracle:1521/FREEPDB1</connection-url>
         <driver>ojdbc11.jar</driver>
         <security>

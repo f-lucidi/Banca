@@ -7,6 +7,11 @@
 --   IT + 2 cifre + 1 lettera + 10 cifre + 12 alfanumerici.
 -- ============================================================================
 
+-- gvenzl esegue questo script come SYS nel CDB ROOT: entriamo nella PDB e nello
+-- schema BANCA, altrimenti scriveremmo nel container sbagliato (vedi 01_banca_schema).
+ALTER SESSION SET CONTAINER = FREEPDB1;
+ALTER SESSION SET CURRENT_SCHEMA = BANCA;
+
 -- ── TIPOLOGICHE (id = contratto col codice) ─────────────────────────────────
 INSERT INTO stato (id, descrizione_stato) VALUES (1, 'attivo');
 INSERT INTO stato (id, descrizione_stato) VALUES (2, 'disattivato');
