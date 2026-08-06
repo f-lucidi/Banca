@@ -1,0 +1,21 @@
+# =============================================================================
+# Immagine Oracle AUTOSUFFICIENTE per la distribuzione: gvenzl/oracle-free con
+# schema + seed GIA' DENTRO. A differenza del compose di sviluppo (che monta gli
+# script db/ come volume), qui li COPIAMO nell'immagine, cosi' i colleghi la
+# tirano da Docker Hub e al primo avvio ottengono DB pronto senza cartelle esterne.
+#
+# Le ENV replicano quelle del docker-compose di sviluppo, cosi' l'immagine e'
+# self-contained e le credenziali combaciano con banca-ds.xml (banca/banca).
+# =============================================================================
+FROM gvenzl/oracle-free:23-slim
+
+# password degli utenti amministrativi (SYS/SYSTEM)
+ENV ORACLE_PASSWORD=oracle
+# utente applicativo creato all'avvio: quello del datasource e del seed
+ENV APP_USER=banca
+ENV APP_USER_PASSWORD=banca
+
+# gli script di init: eseguiti in ordine alfabetico al PRIMO avvio (01 -> 02 -> 03).
+# Ognuno entra in FREEPDB1/schema BANCA da solo (ALTER SESSION in testa), perche'
+# gvenzl li esegue come SYS nel CDB root.
+COPY db/ /container-entrypoint-initdb.d/

@@ -1,0 +1,34 @@
+# =============================================================================
+# Compose di DISTRIBUZIONE (per i colleghi): usa le immagini gia' pronte da
+# Docker Hub, NON le costruisce. Nessun sorgente, nessun Maven, nessuna cartella
+# db/ o docker/ da portarsi dietro. I colleghi hanno bisogno SOLO di questo file.
+#
+# Uso:  docker compose -f docker-compose.dist.yml up
+#   (o rinominalo in docker-compose.yml e lancia:  docker compose up)
+#
+# L'API risponde su: http://localhost:8080/banca/api/...
+# =============================================================================
+
+services:
+  oracle:
+    image: fraluc96/banca-oracle:1.0
+    # Oracle usa /dev/shm: il default Docker (64 MB) fa fallire l'avvio (ORA-29701).
+    shm_size: "2gb"
+    ports:
+      # solo per ispezionare il DB da SQL Developer (localhost:1522, service FREEPDB1,
+      # utente banca/banca). Il backend NON usa questa porta: raggiunge oracle:1521.
+      - "1522:1521"
+    healthcheck:
+      test: ["CMD", "healthcheck.sh"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
+  banca:
+    image: fraluc96/banca-backend:1.0
+    depends_on:
+      oracle:
+        # non parte finche' Oracle non e' "healthy"
+        condition: service_healthy
+    ports:
+      - "8080:8080"

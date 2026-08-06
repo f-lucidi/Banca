@@ -1,0 +1,9 @@
+# File USA-E-GETTA per il primo test locale: rimappa il backend sulla 8081 perche'
+# la 8080 dell'host e' occupata dal WildFly locale. NON committare: e' solo per la
+# prova. docker compose lo carica in automatico se presente nella cartella.
+# '!override' SOSTITUISCE la lista ports del compose base (senza, verrebbe APPESA
+# e la 8080 resterebbe in conflitto).
+services:
+  banca:
+    ports: !override
+      - "8081:8080"
