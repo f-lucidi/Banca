@@ -16,9 +16,9 @@ import exolab.banca.utility.errors.BusinessException;
  * AUTONOMI e INTERNI insieme.
  *
  * La iniettano {@code MovimentoApiImpl} (gli AUTONOMI: getAllMovimenti,
- * getMovimentoById) e {@link exolab.banca.controller.CommonController} (gli INTERNI: registra,
- * caricaPerStorno, rimuovi). caricaPerId e findAll erano usati solo dalle teste
- * getMovimentoById/getAllMovimenti e sono stati inlinati la' dentro.
+ * getMovimentoById) e {@link exolab.banca.controller.CommonController} (l'INTERNO registra).
+ * caricaPerId e findAll erano usati solo dalle teste getMovimentoById/getAllMovimenti e
+ * sono stati inlinati la' dentro.
  */
 @Local
 public interface IMovimentoController {
@@ -28,8 +28,4 @@ public interface IMovimentoController {
 	MovimentoResponseDTO getMovimentoById(Integer id, String emailChiamante) throws BusinessException;
 
 	Movimento registra(SqlSession sessione, MovimentoRequestDTO richiestaMovimentoDTO) throws BusinessException;
-
-	Movimento caricaPerStorno(SqlSession sessione, Integer id) throws BusinessException;
-
-	void rimuovi(SqlSession sessione, Integer id) throws BusinessException;
 }

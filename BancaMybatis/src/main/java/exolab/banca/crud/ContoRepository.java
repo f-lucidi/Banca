@@ -1,6 +1,7 @@
 package exolab.banca.crud;
 
 import java.util.List;
+import java.util.Optional;
 
 import org.apache.ibatis.exceptions.PersistenceException;
 import org.apache.ibatis.session.SqlSession;
@@ -70,6 +71,24 @@ public class ContoRepository {
 		} catch (Exception eccezione) {
 			log.error("[ContoRepository] findByIban - ERRORE", eccezione);
 			throw new BusinessException("Errore durante il recupero del conto con iban " + iban, eccezione);
+		}
+	}
+
+	/**
+	 * Lookup del conto per ID_CARTA (serve al pagamento con carta: dalla carta si
+	 * risale al conto da addebitare). ID_CARTA e' UNIQUE -> al piu' un conto. A
+	 * differenza di findById/findByIban, sul non trovato NON lancia 404 e NON ritorna
+	 * null: ritorna un {@link Optional} VUOTO. Una carta valida puo' non avere un conto
+	 * associato (id_carta e' nullable), ed e' la testa a decidere il messaggio - qui non
+	 * e' un 404 REST. Gli errori tecnici diventano BusinessException (500).
+	 */
+	public Optional<Conto> findByIdCarta(SqlSession sessione, Integer idCarta) throws BusinessException {
+		log.debug("[ContoRepository] findByIdCarta - START, idCarta={}", idCarta);
+		try {
+			return Optional.ofNullable(getMapper(sessione).findByIdCarta(idCarta));
+		} catch (Exception eccezione) {
+			log.error("[ContoRepository] findByIdCarta - ERRORE", eccezione);
+			throw new BusinessException("Errore durante il recupero del conto per carta " + idCarta, eccezione);
 		}
 	}
 

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Datasource della Banca, deployato "as-is" (WildFly riconosce i file *-ds.xml).
+  Il nome JNDI DEVE essere java:/BancaDS: e' quello che cerca datasource.xml di
+  BancaMybatis. Il driver e' ojdbc11.jar (deployato accanto a questo file).
+
+  connection-url: host "oracle" = nome del servizio nel docker-compose (la rete
+  di compose lo risolve); FREEPDB1 = pluggable DB di default di gvenzl/oracle-free.
+  user/password: l'APP_USER creato dal container Oracle (vedi docker-compose.yml).
+-->
+<datasources xmlns="http://www.jboss.org/ironjacamar/schema">
+    <datasource jndi-name="java:/BancaDS" pool-name="BancaDS" enabled="true" use-java-context="true">
+        <connection-url>jdbc:oracle:thin:@oracle:1521/FREEPDB1</connection-url>
+        <driver>ojdbc11.jar</driver>
+        <security>
+            <user-name>banca</user-name>
+            <password>banca</password>
+        </security>
+        <pool>
+            <min-pool-size>2</min-pool-size>
+            <max-pool-size>10</max-pool-size>
+        </pool>
+        <validation>
+            <valid-connection-checker class-name="org.jboss.jca.adapters.jdbc.extensions.oracle.OracleValidConnectionChecker"/>
+            <exception-sorter class-name="org.jboss.jca.adapters.jdbc.extensions.oracle.OracleExceptionSorter"/>
+        </validation>
+    </datasource>
+</datasources>

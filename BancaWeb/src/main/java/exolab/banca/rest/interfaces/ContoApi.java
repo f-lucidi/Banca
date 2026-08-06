@@ -7,9 +7,8 @@ import javax.ws.rs.Produces;
 import javax.ws.rs.core.MediaType;
 
 import exolab.banca.utility.constants.ApiPaths;
-import exolab.banca.utility.dto.ChiamanteRequestDTO;
 import exolab.banca.utility.dto.ContoRequestDTO;
-import exolab.banca.utility.dto.ResponseDTO;
+import javax.ws.rs.core.Response;
 
 /**
  * Contratto REST dei Conti.
@@ -20,27 +19,17 @@ import exolab.banca.utility.dto.ResponseDTO;
 @Produces(MediaType.APPLICATION_JSON)
 public interface ContoApi {
 
-	/**
-	 * GET /api/conti/getAllConti?emailChiamante=...  ->  i conti che il chiamante puo'
-	 * vedere: TUTTI se operatore, solo i propri se cliente (lo decide il backend).
-	 * Niente body su una GET: il chiamante viaggia come query param.
-	 */
-	@POST
-	@Path(ApiPaths.ALL_CONTI)
-	@Consumes(MediaType.APPLICATION_JSON)
-	ResponseDTO getAllConti(ChiamanteRequestDTO richiestaChiamanteDTO);
-
 	/** POST /api/conti/createConto  ->  crea un nuovo conto (ContoRequestDTO nel body, senza id/saldo) */
 	@POST
 	@Path(ApiPaths.CREATE_CONTO)
 	@Consumes(MediaType.APPLICATION_JSON)
-	ResponseDTO createConto(ContoRequestDTO richiestaContoDTO);
+	Response createConto(ContoRequestDTO richiestaContoDTO);
 
 	/** POST /api/conti/updateConto  ->  aggiorna un conto (ContoRequestDTO con id nel body) */
 	@POST
 	@Path(ApiPaths.UPDATE_CONTO)
 	@Consumes(MediaType.APPLICATION_JSON)
-	ResponseDTO updateConto(ContoRequestDTO richiestaContoDTO);
+	Response updateConto(ContoRequestDTO richiestaContoDTO);
 
 	/**
 	 * POST /api/conti/disattivaConto  ->  DISATTIVA un conto per id (solo operatore).
@@ -50,5 +39,5 @@ public interface ContoApi {
 	@POST
 	@Path(ApiPaths.DISATTIVA_CONTO)
 	@Consumes(MediaType.APPLICATION_JSON)
-	ResponseDTO disattivaConto(ContoRequestDTO richiestaContoDTO);
+	Response disattivaConto(ContoRequestDTO richiestaContoDTO);
 }

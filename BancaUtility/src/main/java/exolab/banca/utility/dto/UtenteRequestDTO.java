@@ -20,6 +20,10 @@ public class UtenteRequestDTO {
 	private String cf;
 	// il client la manda come "YYYY-MM-DD"; JSON-B la mappa su LocalDate (ISO by default)
 	private LocalDate dataNascita;
+	// anagrafica di contatto (obbligatoria): editabile in create e update
+	private String numeroTelefono;
+	private String indirizzoResidenza;
+	private String professione;
 	private String password;
 	private Integer ruoloId;
 	/**
@@ -86,6 +90,30 @@ public class UtenteRequestDTO {
 		this.dataNascita = dataNascita;
 	}
 
+	public String getNumeroTelefono() {
+		return numeroTelefono;
+	}
+
+	public void setNumeroTelefono(String numeroTelefono) {
+		this.numeroTelefono = numeroTelefono;
+	}
+
+	public String getIndirizzoResidenza() {
+		return indirizzoResidenza;
+	}
+
+	public void setIndirizzoResidenza(String indirizzoResidenza) {
+		this.indirizzoResidenza = indirizzoResidenza;
+	}
+
+	public String getProfessione() {
+		return professione;
+	}
+
+	public void setProfessione(String professione) {
+		this.professione = professione;
+	}
+
 	public String getPassword() {
 		return password;
 	}
@@ -106,7 +134,8 @@ public class UtenteRequestDTO {
 	public String toString() {
 		// password volutamente esclusa (dato sensibile)
 		return "UtenteRequestDTO [id=" + id + ", nome=" + nome + ", cognome=" + cognome + ", email=" + email + ", cf="
-				+ cf + ", dataNascita=" + dataNascita + ", ruoloId=" + ruoloId + ", emailChiamante=" + emailChiamante
-				+ "]";
+				+ cf + ", dataNascita=" + dataNascita + ", numeroTelefono=" + numeroTelefono + ", indirizzoResidenza="
+				+ indirizzoResidenza + ", professione=" + professione + ", ruoloId=" + ruoloId + ", emailChiamante="
+				+ emailChiamante + "]";
 	}
 }

@@ -26,6 +26,10 @@ public class Utente {
 	// DATA_NASCITA: nullable a DB per ora (i vecchi utenti non ce l'hanno). Come PASSWORD
 	// e ID_STATO NON e' aggiornabile: si scrive solo in insert, l'update la esclude.
 	private LocalDate dataNascita;
+	// anagrafica di contatto (NOT NULL a DB): editabile in insert E update
+	private String numeroTelefono;
+	private String indirizzoResidenza;
+	private String professione;
 	private String password;
 	// FK ID_RUOLO mappata come associazione: obbligatoria (colonna NOT NULL)
 	private Ruolo ruolo;
@@ -100,6 +104,30 @@ public class Utente {
 		this.dataNascita = dataNascita;
 	}
 
+	public String getNumeroTelefono() {
+		return numeroTelefono;
+	}
+
+	public void setNumeroTelefono(String numeroTelefono) {
+		this.numeroTelefono = numeroTelefono;
+	}
+
+	public String getIndirizzoResidenza() {
+		return indirizzoResidenza;
+	}
+
+	public void setIndirizzoResidenza(String indirizzoResidenza) {
+		this.indirizzoResidenza = indirizzoResidenza;
+	}
+
+	public String getProfessione() {
+		return professione;
+	}
+
+	public void setProfessione(String professione) {
+		this.professione = professione;
+	}
+
 	public String getPassword() {
 		return password;
 	}
@@ -136,7 +164,8 @@ public class Utente {
 	public String toString() {
 		// password volutamente esclusa (dato sensibile): l'entity viene loggata
 		return "Utente [id=" + id + ", nome=" + nome + ", cognome=" + cognome + ", email=" + email + ", cf=" + cf
-				+ ", dataNascita=" + dataNascita + ", ruolo=" + ruolo + ", stato=" + stato + "]";
+				+ ", dataNascita=" + dataNascita + ", numeroTelefono=" + numeroTelefono + ", indirizzoResidenza="
+				+ indirizzoResidenza + ", professione=" + professione + ", ruolo=" + ruolo + ", stato=" + stato + "]";
 	}
 
 	// identita' per id (come le entity di Libreria): stabile e senza rischio di

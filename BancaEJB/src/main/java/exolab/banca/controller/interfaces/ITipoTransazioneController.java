@@ -12,14 +12,12 @@ import exolab.banca.utility.errors.BusinessException;
 /**
  * Vista locale EJB di {@link exolab.banca.controller.TipoTransazioneController}, come {@link IContoController}.
  *
- * La iniettano {@code TipoTransazioneApiImpl} (l'AUTONOMO getAllTipiTransazione) e
- * {@link exolab.banca.controller.CommonController} (l'INTERNO findByDescrizione, per risolvere il tipo dalla
- * sua descrizione in ogni gamba del bonifico).
+ * La inietta {@link exolab.banca.controller.CommonController}: gli INTERNI findByDescrizione (per
+ * risolvere il tipo dalla sua descrizione in ogni gamba del pagamento) e findAll (per i tipi
+ * nella dashboard cliente).
  */
 @Local
 public interface ITipoTransazioneController {
-
-	List<TipoTransazione> getAllTipiTransazione(String emailChiamante) throws BusinessException;
 
 	List<TipoTransazione> findAll(SqlSession sessione) throws BusinessException;
 

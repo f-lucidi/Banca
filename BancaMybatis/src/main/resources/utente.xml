@@ -10,13 +10,16 @@
 	     come #{ruolo.id}. Il conto NON e' referenziato da utente: e' CONTO a puntare
 	     all'utente. -->
 	<insert id="insert" parameterType="exolab.banca.model.Utente" useGeneratedKeys="true" keyProperty="id" keyColumn="ID">
-		INSERT INTO utente (NOME, COGNOME, EMAIL, CF, DATA_NASCITA, PASSWORD, ID_RUOLO)
+		INSERT INTO utente (NOME, COGNOME, EMAIL, CF, DATA_NASCITA, NUMERO_TELEFONO, INDIRIZZO_RESIDENZA, PROFESSIONE, PASSWORD, ID_RUOLO)
 		VALUES(
 			#{nome},
 			#{cognome},
 			#{email},
 			#{cf},
 			#{dataNascita},
+			#{numeroTelefono},
+			#{indirizzoResidenza},
+			#{professione},
 			#{password},
 			#{ruolo.id}
 		)
@@ -30,6 +33,9 @@
 			COGNOME=#{cognome},
 			EMAIL=#{email},
 			CF=#{cf},
+			NUMERO_TELEFONO=#{numeroTelefono},
+			INDIRIZZO_RESIDENZA=#{indirizzoResidenza},
+			PROFESSIONE=#{professione},
 			ID_RUOLO=#{ruolo.id}
 		WHERE ID=#{id}
 	</update>
@@ -53,6 +59,9 @@
 			u.EMAIL AS utente_EMAIL,
 			u.CF AS utente_CF,
 			u.DATA_NASCITA AS utente_DATA_NASCITA,
+			u.NUMERO_TELEFONO AS utente_NUMERO_TELEFONO,
+			u.INDIRIZZO_RESIDENZA AS utente_INDIRIZZO_RESIDENZA,
+			u.PROFESSIONE AS utente_PROFESSIONE,
 			u.PASSWORD AS utente_PASSWORD,
 
 			r.ID AS ruolo_ID,
@@ -75,6 +84,9 @@
 			u.EMAIL AS utente_EMAIL,
 			u.CF AS utente_CF,
 			u.DATA_NASCITA AS utente_DATA_NASCITA,
+			u.NUMERO_TELEFONO AS utente_NUMERO_TELEFONO,
+			u.INDIRIZZO_RESIDENZA AS utente_INDIRIZZO_RESIDENZA,
+			u.PROFESSIONE AS utente_PROFESSIONE,
 			u.PASSWORD AS utente_PASSWORD,
 
 			r.ID AS ruolo_ID,
@@ -99,6 +111,9 @@
 			u.EMAIL AS utente_EMAIL,
 			u.CF AS utente_CF,
 			u.DATA_NASCITA AS utente_DATA_NASCITA,
+			u.NUMERO_TELEFONO AS utente_NUMERO_TELEFONO,
+			u.INDIRIZZO_RESIDENZA AS utente_INDIRIZZO_RESIDENZA,
+			u.PROFESSIONE AS utente_PROFESSIONE,
 			u.PASSWORD AS utente_PASSWORD,
 
 			r.ID AS ruolo_ID,
@@ -123,6 +138,9 @@
 			u.EMAIL AS utente_EMAIL,
 			u.CF AS utente_CF,
 			u.DATA_NASCITA AS utente_DATA_NASCITA,
+			u.NUMERO_TELEFONO AS utente_NUMERO_TELEFONO,
+			u.INDIRIZZO_RESIDENZA AS utente_INDIRIZZO_RESIDENZA,
+			u.PROFESSIONE AS utente_PROFESSIONE,
 			u.PASSWORD AS utente_PASSWORD,
 
 			r.ID AS ruolo_ID,
@@ -146,6 +164,9 @@
 		<result property="email" column="utente_EMAIL" />
 		<result property="cf" column="utente_CF" />
 		<result property="dataNascita" column="utente_DATA_NASCITA" />
+		<result property="numeroTelefono" column="utente_NUMERO_TELEFONO" />
+		<result property="indirizzoResidenza" column="utente_INDIRIZZO_RESIDENZA" />
+		<result property="professione" column="utente_PROFESSIONE" />
 		<result property="password" column="utente_PASSWORD" />
 
 		<association property="ruolo" javaType="exolab.banca.model.Ruolo">

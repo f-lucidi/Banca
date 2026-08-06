@@ -8,7 +8,7 @@ import javax.ws.rs.core.MediaType;
 
 import exolab.banca.utility.constants.ApiPaths;
 import exolab.banca.utility.dto.ChiamanteRequestDTO;
-import exolab.banca.utility.dto.ResponseDTO;
+import javax.ws.rs.core.Response;
 import exolab.banca.utility.dto.UtenteRequestDTO;
 
 /**
@@ -31,13 +31,13 @@ public interface UtenteApi {
 	@POST
 	@Path(ApiPaths.LOGIN)
 	@Consumes(MediaType.APPLICATION_JSON)
-	ResponseDTO login(UtenteRequestDTO richiestaUtenteDTO);
+	Response login(UtenteRequestDTO richiestaUtenteDTO);
 
 	/** POST /api/utenti/createUtente  ->  crea un nuovo utente (UtenteRequestDTO nel body, senza id) */
 	@POST
 	@Path(ApiPaths.CREATE_UTENTE)
 	@Consumes(MediaType.APPLICATION_JSON)
-	ResponseDTO createUtente(UtenteRequestDTO richiestaUtenteDTO);
+	Response createUtente(UtenteRequestDTO richiestaUtenteDTO);
 
 	/**
 	 * POST /api/utenti/updateUtente  ->  aggiorna un utente (UtenteRequestDTO con id nel body).
@@ -48,7 +48,7 @@ public interface UtenteApi {
 	@POST
 	@Path(ApiPaths.UPDATE_UTENTE)
 	@Consumes(MediaType.APPLICATION_JSON)
-	ResponseDTO updateUtente(UtenteRequestDTO richiestaUtenteDTO);
+	Response updateUtente(UtenteRequestDTO richiestaUtenteDTO);
 
 	/**
 	 * POST /api/utenti/disattivaUtente  ->  DISATTIVA un utente per id (id nel body) e, a
@@ -58,7 +58,7 @@ public interface UtenteApi {
 	@POST
 	@Path(ApiPaths.DISATTIVA_UTENTE)
 	@Consumes(MediaType.APPLICATION_JSON)
-	ResponseDTO disattivaUtente(UtenteRequestDTO richiestaUtenteDTO);
+	Response disattivaUtente(UtenteRequestDTO richiestaUtenteDTO);
 
 	/**
 	 * POST /api/utenti/riattivaUtente  ->  RIATTIVA un utente per id (id nel body) e i
@@ -67,5 +67,5 @@ public interface UtenteApi {
 	@POST
 	@Path(ApiPaths.RIATTIVA_UTENTE)
 	@Consumes(MediaType.APPLICATION_JSON)
-	ResponseDTO riattivaUtente(UtenteRequestDTO richiestaUtenteDTO);
+	Response riattivaUtente(UtenteRequestDTO richiestaUtenteDTO);
 }

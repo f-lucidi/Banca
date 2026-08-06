@@ -19,8 +19,7 @@ import exolab.banca.utility.errors.EntitaNonTrovataException;
  * NON possiede la SqlSession: NON e' piu' un campo. La sessione arriva come
  * PARAMETRO ai metodi da chi ha aperto la transazione (la testa CommonController).
  * L'oggetto e' senza stato; lo si istanzia al volo. Solo le operazioni previste:
- * insert (create), delete (storno) e findById (rilettura post-insert e caricamento
- * per storno).
+ * insert (create), findById (rilettura post-insert e dettaglio) e findAll (estratto conto).
  */
 public class MovimentoRepository {
 	private static final Logger log = LogManager.getLogger(MovimentoRepository.class);
@@ -82,18 +81,4 @@ public class MovimentoRepository {
 		}
 	}
 
-	/** Elimina il movimento per id. */
-	public void delete(SqlSession sessione, Integer id) throws BusinessException {
-		log.debug("[MovimentoRepository] delete - START, id={}", id);
-		try {
-			getMapper(sessione).delete(id);
-			log.debug("[MovimentoRepository] delete - OK");
-		} catch (PersistenceException eccezione) {
-			log.error("[MovimentoRepository] delete - VINCOLO", eccezione);
-			throw new BusinessException(TipoErrore.VIOLAZIONE_VINCOLO, "Violazione di vincolo durante l'eliminazione del movimento", eccezione);
-		} catch (Exception eccezione) {
-			log.error("[MovimentoRepository] delete - ERRORE", eccezione);
-			throw new BusinessException("Errore durante l'eliminazione del movimento", eccezione);
-		}
-	}
 }

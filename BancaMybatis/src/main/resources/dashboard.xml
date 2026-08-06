@@ -40,6 +40,9 @@
 			u.EMAIL AS utente_EMAIL,
 			u.CF AS utente_CF,
 			u.DATA_NASCITA AS utente_DATA_NASCITA,
+			u.NUMERO_TELEFONO AS utente_NUMERO_TELEFONO,
+			u.INDIRIZZO_RESIDENZA AS utente_INDIRIZZO_RESIDENZA,
+			u.PROFESSIONE AS utente_PROFESSIONE,
 
 			r.ID AS ruolo_ID,
 			r.DESCRIZIONE AS ruolo_DESCRIZIONE,
@@ -90,6 +93,9 @@
 		<result property="email" column="utente_EMAIL" />
 		<result property="cf" column="utente_CF" />
 		<result property="dataNascita" column="utente_DATA_NASCITA" />
+		<result property="numeroTelefono" column="utente_NUMERO_TELEFONO" />
+		<result property="indirizzoResidenza" column="utente_INDIRIZZO_RESIDENZA" />
+		<result property="professione" column="utente_PROFESSIONE" />
 		<result property="numeroConti" column="utente_NUMERO_CONTI" />
 
 		<association property="ruolo" javaType="exolab.banca.model.Ruolo">

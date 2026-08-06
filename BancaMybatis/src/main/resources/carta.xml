@@ -6,26 +6,70 @@
 <!-- namespace = interfaccia mapper collegata a questo XML -->
 <mapper namespace="exolab.banca.mapper.CartaMapper">
 
+	<!-- INSERT carta: ID_UTENTE_INTESTATARIO (NOT NULL) = titolare del conto, deciso
+	     dal controller. PIN non raccolto dal form -> null (colonna nullable). CVV/DATA_SCADENZA
+	     valorizzati. useGeneratedKeys riporta l'ID sull'oggetto (serve per CONTO.ID_CARTA). -->
+	<insert id="insert" parameterType="exolab.banca.model.Carta" useGeneratedKeys="true" keyProperty="id" keyColumn="ID">
+		INSERT INTO carta (NUMERO_CARTA, PIN, CVV, DATA_SCADENZA, ID_UTENTE_INTESTATARIO)
+		VALUES(
+			#{numeroCarta},
+			#{pin,jdbcType=VARCHAR},
+			#{cvv,jdbcType=CHAR},
+			#{dataScadenza,jdbcType=DATE},
+			#{intestatario.id}
+		)
+	</insert>
+
 	<!-- alias di tabella SENZA 'AS' (Oracle non lo accetta sugli alias di tabella);
-	     gli 'AS' sulle colonne sono ok. -->
+	     gli 'AS' sulle colonne sono ok. Join su utente (ui) = INTESTATARIO della carta,
+	     da cui si leggono nome/cognome per la verifica (non ripetuti su CARTA). -->
 	<select id="findById" resultMap="cartaMap" parameterType="Integer">
 		SELECT
 			c.ID AS carta_ID,
 			c.NUMERO_CARTA AS carta_NUMERO_CARTA,
 			c.PIN AS carta_PIN,
 			c.CVV AS carta_CVV,
-			c.DATA_SCADENZA AS carta_DATA_SCADENZA
+			c.DATA_SCADENZA AS carta_DATA_SCADENZA,
+
+			ui.ID AS intestatario_ID,
+			ui.NOME AS intestatario_NOME,
+			ui.COGNOME AS intestatario_COGNOME
 		FROM carta c
+			JOIN utente ui ON c.ID_UTENTE_INTESTATARIO = ui.ID
 		WHERE c.ID = #{id}
 	</select>
 
-	<!-- tabella semplice: solo <result> scalari, nessuna <association>/<collection>. -->
+	<!-- Lookup per NUMERO carta: entrypoint del pagamento con carta. Stesso resultMap
+	     (porta l'intestatario per la verifica nome/cognome). NUMERO_CARTA e' UNIQUE. -->
+	<select id="findByNumeroCarta" resultMap="cartaMap" parameterType="String">
+		SELECT
+			c.ID AS carta_ID,
+			c.NUMERO_CARTA AS carta_NUMERO_CARTA,
+			c.PIN AS carta_PIN,
+			c.CVV AS carta_CVV,
+			c.DATA_SCADENZA AS carta_DATA_SCADENZA,
+
+			ui.ID AS intestatario_ID,
+			ui.NOME AS intestatario_NOME,
+			ui.COGNOME AS intestatario_COGNOME
+		FROM carta c
+			JOIN utente ui ON c.ID_UTENTE_INTESTATARIO = ui.ID
+		WHERE c.NUMERO_CARTA = #{numeroCarta}
+	</select>
+
+	<!-- scalari della carta + association intestatario (Utente), come Conto mappa il suo utente. -->
 	<resultMap id="cartaMap" type="exolab.banca.model.Carta">
-		<result property="id" column="carta_ID" />
+		<id property="id" column="carta_ID" />
 		<result property="numeroCarta" column="carta_NUMERO_CARTA" />
 		<result property="pin" column="carta_PIN" />
 		<result property="cvv" column="carta_CVV" />
 		<result property="dataScadenza" column="carta_DATA_SCADENZA" />
+
+		<association property="intestatario" javaType="exolab.banca.model.Utente">
+			<id property="id" column="intestatario_ID" />
+			<result property="nome" column="intestatario_NOME" />
+			<result property="cognome" column="intestatario_COGNOME" />
+		</association>
 	</resultMap>
 
 </mapper>

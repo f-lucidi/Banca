@@ -16,6 +16,8 @@ import java.util.List;
  * Da usare SOLO via nome qualificato (es. {@code TipoTransazioneCostanti.DEPOSITO}).
  */
 public interface TipoTransazioneCostanti {
+	
+	String CAUSALE_RICARICA = "Ricarica telefonica";
 
 	/** Versamento di denaro sul conto: ACCREDITO (+). */
 	String DEPOSITO = "DEPOSITO";

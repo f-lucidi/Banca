@@ -10,13 +10,16 @@ import java.util.Objects;
  * definisco a mano nel mapper XML (carta.xml). Qui ci sono solo i campi e i
  * getter/setter che MyBatis usera' per popolare/leggere l'oggetto.
  *
- * Tabella indipendente: NESSUNA FK in uscita (e' il CONTO a puntare alla carta,
- * via CONTO.ID_CARTA con vincolo UNIQUE). Quindi niente association qui.
+ * FK in uscita: ID_UTENTE_INTESTATARIO (NOT NULL) -> associazione {@link Utente}
+ * intestatario, il TITOLARE della carta. NON per forza il titolare del conto: la
+ * carta aggiuntiva ha un intestatario diverso dal titolare del conto a cui e' legata.
+ * Il CONTO continua a puntare alla carta via CONTO.ID_CARTA (UNIQUE, 1-a-1).
  *
  * Colonne: ID (NUMBER) -> id, NUMERO_CARTA (VARCHAR2, NOT NULL UNIQUE) ->
  * numeroCarta, PIN (VARCHAR2) -> pin, CVV (CHAR(3), CHECK numerico) -> cvv,
  * DATA_SCADENZA (DATE) -> dataScadenza. pin e cvv sono String (non int) per
- * preservare eventuali zeri iniziali.
+ * preservare eventuali zeri iniziali. Il nome/cognome dell'intestatario NON sono
+ * colonne di CARTA: si leggono dall'Utente associato, per non ripetere il dato.
  */
 public class Carta {
 
@@ -25,6 +28,8 @@ public class Carta {
 	private String pin;
 	private String cvv;
 	private LocalDate dataScadenza;
+	// FK ID_UTENTE_INTESTATARIO (obbligatoria): association verso Utente (titolare della carta)
+	private Utente intestatario;
 
 	public Carta() {
 	}
@@ -76,10 +81,19 @@ public class Carta {
 		this.dataScadenza = dataScadenza;
 	}
 
+	public Utente getIntestatario() {
+		return intestatario;
+	}
+
+	public void setIntestatario(Utente intestatario) {
+		this.intestatario = intestatario;
+	}
+
 	@Override
 	public String toString() {
 		// pin e cvv volutamente esclusi (dati sensibili): l'entity viene loggata dal repository
-		return "Carta [id=" + id + ", numeroCarta=" + numeroCarta + ", dataScadenza=" + dataScadenza + "]";
+		return "Carta [id=" + id + ", numeroCarta=" + numeroCarta + ", dataScadenza=" + dataScadenza + ", intestatario="
+				+ intestatario + "]";
 	}
 
 	// identita' per id (come le entity di Libreria): stabile e senza rischio di

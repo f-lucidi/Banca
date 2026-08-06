@@ -16,6 +16,10 @@ public class UtenteResponseDTO {
 	private String email;
 	private String cf;
 	private LocalDate dataNascita;
+	// anagrafica di contatto, esposta in risposta (NON e' sensibile come la password)
+	private String numeroTelefono;
+	private String indirizzoResidenza;
+	private String professione;
 	private RuoloResponseDTO ruolo;
 	// stato annidato (1 attivo / 2 disattivato): e' quello su cui l'operatore vede il flag
 	private StatoResponseDTO stato;
@@ -75,6 +79,30 @@ public class UtenteResponseDTO {
 		this.dataNascita = dataNascita;
 	}
 
+	public String getNumeroTelefono() {
+		return numeroTelefono;
+	}
+
+	public void setNumeroTelefono(String numeroTelefono) {
+		this.numeroTelefono = numeroTelefono;
+	}
+
+	public String getIndirizzoResidenza() {
+		return indirizzoResidenza;
+	}
+
+	public void setIndirizzoResidenza(String indirizzoResidenza) {
+		this.indirizzoResidenza = indirizzoResidenza;
+	}
+
+	public String getProfessione() {
+		return professione;
+	}
+
+	public void setProfessione(String professione) {
+		this.professione = professione;
+	}
+
 	public RuoloResponseDTO getRuolo() {
 		return ruolo;
 	}
@@ -102,7 +130,8 @@ public class UtenteResponseDTO {
 	@Override
 	public String toString() {
 		return "UtenteResponseDTO [id=" + id + ", nome=" + nome + ", cognome=" + cognome + ", email=" + email + ", cf="
-				+ cf + ", dataNascita=" + dataNascita + ", ruolo=" + ruolo + ", stato=" + stato + ", numeroConti="
-				+ numeroConti + "]";
+				+ cf + ", dataNascita=" + dataNascita + ", numeroTelefono=" + numeroTelefono + ", indirizzoResidenza="
+				+ indirizzoResidenza + ", professione=" + professione + ", ruolo=" + ruolo + ", stato=" + stato
+				+ ", numeroConti=" + numeroConti + "]";
 	}
 }

@@ -3,8 +3,6 @@ package exolab.banca.rest.endpoints;
 import exolab.banca.rest.interfaces.UtenteApi;
 
 import java.net.HttpURLConnection;
-import java.util.List;
-
 import javax.inject.Inject;
 
 import org.apache.logging.log4j.LogManager;
@@ -12,8 +10,7 @@ import org.apache.logging.log4j.Logger;
 
 import exolab.banca.controller.interfaces.ICommonController;
 import exolab.banca.controller.interfaces.IUtenteController;
-import exolab.banca.utility.dto.ChiamanteRequestDTO;
-import exolab.banca.utility.dto.ResponseDTO;
+import javax.ws.rs.core.Response;
 import exolab.banca.utility.dto.UtenteRequestDTO;
 import exolab.banca.utility.dto.UtenteResponseDTO;
 import exolab.banca.utility.errors.BusinessException;
@@ -39,7 +36,7 @@ public class UtenteApiImpl implements UtenteApi {
 	private ICommonController commonController;
 
 	@Override
-	public ResponseDTO login(UtenteRequestDTO richiestaUtenteDTO) {
+	public Response login(UtenteRequestDTO richiestaUtenteDTO) {
 		log.debug("inizio metodo login in UtenteApiImpl");
 		try {
 			UtenteResponseDTO utenteTrovato = utenteController.login(richiestaUtenteDTO.getEmail(),
@@ -53,7 +50,7 @@ public class UtenteApiImpl implements UtenteApi {
 	}
 
 	@Override
-	public ResponseDTO createUtente(UtenteRequestDTO richiestaUtenteDTO) {
+	public Response createUtente(UtenteRequestDTO richiestaUtenteDTO) {
 		log.debug("inizio metodo createUtente in UtenteApiImpl");
 		try {
 			UtenteResponseDTO utenteInserito = utenteController.creaUtente(richiestaUtenteDTO);
@@ -67,7 +64,7 @@ public class UtenteApiImpl implements UtenteApi {
 	}
 
 	@Override
-	public ResponseDTO updateUtente(UtenteRequestDTO richiestaUtenteDTO) {
+	public Response updateUtente(UtenteRequestDTO richiestaUtenteDTO) {
 		log.debug("inizio metodo updateUtente in UtenteApiImpl");
 		try {
 			UtenteResponseDTO utenteAggiornato = utenteController.aggiornaUtente(richiestaUtenteDTO);
@@ -80,7 +77,7 @@ public class UtenteApiImpl implements UtenteApi {
 	}
 
 	@Override
-	public ResponseDTO disattivaUtente(UtenteRequestDTO richiestaUtenteDTO) {
+	public Response disattivaUtente(UtenteRequestDTO richiestaUtenteDTO) {
 		log.debug("inizio metodo disattivaUtente in UtenteApiImpl, id={}", richiestaUtenteDTO.getId());
 		try {
 			commonController.disattivaUtente(richiestaUtenteDTO.getId(), richiestaUtenteDTO.getEmailChiamante());
@@ -93,7 +90,7 @@ public class UtenteApiImpl implements UtenteApi {
 	}
 
 	@Override
-	public ResponseDTO riattivaUtente(UtenteRequestDTO richiestaUtenteDTO) {
+	public Response riattivaUtente(UtenteRequestDTO richiestaUtenteDTO) {
 		log.debug("inizio metodo riattivaUtente in UtenteApiImpl, id={}", richiestaUtenteDTO.getId());
 		try {
 			commonController.riattivaUtente(richiestaUtenteDTO.getId(), richiestaUtenteDTO.getEmailChiamante());

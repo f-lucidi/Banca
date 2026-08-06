@@ -33,11 +33,11 @@ public interface RegexCostanti {
 	String CVV = "^[0-9]{3}$";
 
 	/**
-	 * PIN: esattamente 4 cifre (colonna PIN VARCHAR2(4)). Non ancora usata: vedi il
-	 * blocco qui sopra. Vale la stessa avvertenza del CVV - in un sistema reale il
-	 * PIN non si conserva in chiaro.
+	 * PIN: esattamente 5 cifre. La colonna PIN e' VARCHAR2(5); a DB non
+	 * c'e' un CHECK sul PIN (a differenza del CVV). Non ancora usata: vedi il blocco qui
+	 * sopra. Vale l'avvertenza del CVV - in un sistema reale il PIN non si conserva in chiaro.
 	 */
-	String PIN = "^[0-9]{4}$";
+	String PIN = "^[0-9]{5}$";
 
 	/**
 	 * Numero carta: da 13 a 19 cifre (colonna NUMERO_CARTA VARCHAR2(19)), l'intervallo
@@ -50,16 +50,24 @@ public interface RegexCostanti {
 	String NUMERO_CARTA = "^[0-9]{13,19}$";
 
 	/**
+	 * Scadenza carta, formato MM/AAAA (es. 12/2028): mese 01-12, anno 4 cifre. Valida
+	 * la sola FORMA; il confronto mese/anno con la carta e la non-scadenza li fa la
+	 * futura CartaValidation.
+	 */
+	String DATA_SCADENZA = "^(0[1-9]|1[0-2])/[0-9]{4}$";
+
+	/**
 	 * Nome/cognome: una o piu' lettere di QUALSIASI lingua ({@code \p{L}} e' Unicode,
 	 * quindi accetta accenti e alfabeti non latini - Jose', Niccolo', Muller, Li),
-	 * piu' spazio, apostrofo e trattino per i nomi composti (O'Brien, Anna-Maria).
+	 * piu' spazio e apostrofo per i nomi composti (O'Brien, De Luca). Il trattino
+	 * NON e' ammesso.
 	 *
 	 * ESCLUDE cifre e simboli: "Mario123" o "!!!" non sono nomi. Il lookahead
 	 * {@code (?=.*\p{L})} pretende ALMENO una lettera, cosi' una stringa di soli spazi
-	 * o trattini ("---") non passa. La LUNGHEZZA non e' qui: la controlla a parte
+	 * o apostrofi ("''") non passa. La LUNGHEZZA non e' qui: la controlla a parte
 	 * UtenteValidation, per poter dire "troppo lungo" invece di un generico "non valido".
 	 */
-	String NOME = "^(?=.*\\p{L})[\\p{L} '-]+$";
+	String NOME = "^(?=.*\\p{L})[\\p{L} ']+$";
 
 	/** Email: parte locale @ dominio . estensione (>= 2 lettere). Come Libreria. */
 	String EMAIL = "^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$";
@@ -90,6 +98,17 @@ public interface RegexCostanti {
 	 * zeri non sono aritmetica.
 	 */
 	String NUMERO_TELEFONO = "^(\\+39)?3[0-9]{8,9}$";
+
+	/**
+	 * RECAPITO telefonico dell'utente (colonna UTENTE.NUMERO_TELEFONO): + opzionale,
+	 * poi cifre e separatori usuali (spazi, punti, trattini, slash, parentesi). Fisso o
+	 * mobile, formattato o no: "+39 06 1234567", "3331112233", "06/1234567",
+	 * "(06) 1234567". Diverso da {@link #NUMERO_TELEFONO}, che e' il SOLO mobile del
+	 * destinatario ricarica. Il lookahead {@code (?=.*[0-9])} pretende ALMENO una cifra,
+	 * cosi' una stringa di soli separatori ("---") non passa. Max 20 caratteri (la
+	 * LUNGHEZZA la controlla a parte UtenteValidation, per dire "troppo lungo").
+	 */
+	String TELEFONO_CONTATTO = "^\\+?(?=.*[0-9])[0-9 ()./-]{5,20}$";
 
 	/**
 	 * IUV (Identificativo Univoco Versamento) del bollettino PagoPA: sequenza di

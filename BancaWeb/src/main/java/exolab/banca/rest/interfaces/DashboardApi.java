@@ -12,7 +12,7 @@ import exolab.banca.utility.constants.ApiPaths;
 import exolab.banca.utility.constants.PaginazioneCostanti;
 import exolab.banca.utility.dto.ChiamanteRequestDTO;
 import exolab.banca.utility.dto.ContoRequestDTO;
-import exolab.banca.utility.dto.ResponseDTO;
+import javax.ws.rs.core.Response;
 
 /**
  * Contratto REST della Dashboard.
@@ -48,7 +48,7 @@ public interface DashboardApi {
 	@POST
 	@Path(ApiPaths.GET_DASHBOARD)
 	@Consumes(MediaType.APPLICATION_JSON)
-	ResponseDTO getDashboard(
+	Response getDashboard(
 			@QueryParam("offset") @DefaultValue(PaginazioneCostanti.OFFSET_DEFAULT) Integer offset,
 			@QueryParam("limit") @DefaultValue(PaginazioneCostanti.LIMITE_DEFAULT) Integer limite,
 			ChiamanteRequestDTO richiestaChiamanteDTO);
@@ -66,5 +66,5 @@ public interface DashboardApi {
 	@POST
 	@Path(ApiPaths.CONTI_BY_UTENTE)
 	@Consumes(MediaType.APPLICATION_JSON)
-	ResponseDTO getContiByUtente(ContoRequestDTO richiestaContoDTO);
+	Response getContiByUtente(ContoRequestDTO richiestaContoDTO);
 }

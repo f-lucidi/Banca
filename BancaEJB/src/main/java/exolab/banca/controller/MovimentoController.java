@@ -31,8 +31,8 @@ import exolab.banca.utility.errors.TipoErrore;
  * Qui vivono le operazioni PROPRIE del movimento. Le SCRITTURE non sono mai proprie:
  * un movimento e' sempre "scrivi la riga E muovi il saldo", quindi le orchestra la
  * testa {@link CommonController} e i metodi relativi sono INTERNI (create spezzata in
- * {@link #registra}, delete in {@link #caricaPerStorno} + {@link #rimuovi}); l'effetto
- * sul saldo lo applica il {@link ContoController}, altro tentacolo.
+ * {@link #registra}); l'effetto sul saldo lo applica il {@link ContoController}, altro
+ * tentacolo.
  *
  * Le LETTURE (estratto conto) invece riguardano il solo aggregato movimento: sono
  * AUTONOME e le chiama direttamente MovimentoApiImpl. Per questo il controller estende
@@ -54,7 +54,7 @@ public class MovimentoController extends SqlSessionHandler implements IMovimento
 	/**
 	 * AUTONOMO - ESTRATTO CONTO: l'operatore vede TUTTI i movimenti, il cliente solo
 	 * quelli dei PROPRI conti e solo se il conto e' ATTIVO. Il filtro sta qui e non nel
-	 * browser, per la stessa ragione di {@link ContoController#getAllConti}: una lista
+	 * browser, per la stessa ragione degli altri elenchi filtrati per ruolo: una lista
 	 * che parte intera e viene scremata dal frontend e' leggibile da chiunque guardi la
 	 * risposta - e qui viaggiano importi e causali. Sola lettura: nessun commit.
 	 *
@@ -66,7 +66,7 @@ public class MovimentoController extends SqlSessionHandler implements IMovimento
 		try {
 			List<String> erroriAutorizzazione = new ArrayList<>();
 			Utente utenteDaVerificare = new UtenteController().findByEmail(getSqlSession(), emailChiamante.trim());
-			if (AutorizzazioneValidator.verificaRuoloEAttivazione(utenteDaVerificare, erroriAutorizzazione).size() > 0) {
+			if (AutorizzazioneValidator.verificaChiamanteAttivo(utenteDaVerificare, erroriAutorizzazione).size() > 0) {
 				throw new BusinessException(TipoErrore.ACCESSO_NEGATO, String.join("; ", erroriAutorizzazione));
 			}
 			// elenco NON filtrato dal repository: lo screma questa testa in base al ruolo
@@ -113,13 +113,13 @@ public class MovimentoController extends SqlSessionHandler implements IMovimento
 			// se quell'id esiste (403, non 404)
 			List<String> erroriAutorizzazione = new ArrayList<>();
 			Utente utenteDaVerificare = new UtenteController().findByEmail(getSqlSession(), emailChiamante.trim());
-			if (AutorizzazioneValidator.verificaRuoloEAttivazione(utenteDaVerificare, erroriAutorizzazione).size() > 0) {
+			if (AutorizzazioneValidator.verificaChiamanteAttivo(utenteDaVerificare, erroriAutorizzazione).size() > 0) {
 				throw new BusinessException(TipoErrore.ACCESSO_NEGATO, String.join("; ", erroriAutorizzazione));
 			}
 			// carica l'aggregato (404 se non esiste), con conto (titolare+stato) e tipo,
 			// per decidere autorizzazione e visibilita' PRIMA di convertire
 			Movimento movimentoTrovato = new MovimentoRepository().findById(getSqlSession(), id);
-			if (AutorizzazioneValidator.verificaAutorizzazioneRuolo(utenteDaVerificare,
+			if (AutorizzazioneValidator.verificaTitolareOOperatore(utenteDaVerificare,
 					movimentoTrovato.getConto().getUtente().getId(), erroriAutorizzazione).size() > 0) {
 				throw new BusinessException(TipoErrore.ACCESSO_NEGATO, String.join("; ", erroriAutorizzazione));
 			}
@@ -179,46 +179,4 @@ public class MovimentoController extends SqlSessionHandler implements IMovimento
 		}
 	}
 
-	/**
-	 * Carica l'aggregato Movimento per lo STORNO (delete): rilegge il movimento (404 se
-	 * manca) con dentro conto (saldo) e tipoTransazione (descrizione), cosi' la testa puo'
-	 * far calcolare al {@link ContoController} il saldo post-storno prima di eliminare.
-	 */
-	public Movimento caricaPerStorno(SqlSession sessione, Integer id) throws BusinessException {
-		log.debug("inizio metodo caricaPerStorno, id={}", id);
-		try {
-			Movimento movimento = new MovimentoRepository().findById(sessione, id);
-			log.debug("caricato per storno {}", movimento);
-			return movimento;
-		} catch (BusinessException eccezione) {
-			log.error("errore di business in caricaPerStorno", eccezione);
-			throw eccezione;
-		} catch (Exception eccezione) {
-			log.error("errore inatteso in caricaPerStorno", eccezione);
-			throw new BusinessException("Errore durante il caricamento del movimento per lo storno", eccezione);
-		} finally {
-			log.debug("uscita dal metodo caricaPerStorno");
-		}
-	}
-
-	/**
-	 * Elimina la riga del movimento (senza toccare il saldo): lo storno del saldo lo
-	 * applica prima la testa (via {@link ContoController}), nella stessa transazione.
-	 * NIENTE commit.
-	 */
-	public void rimuovi(SqlSession sessione, Integer id) throws BusinessException {
-		log.debug("inizio metodo rimuovi, id={}", id);
-		try {
-			new MovimentoRepository().delete(sessione, id);
-			log.debug("rimosso movimento con id {}", id);
-		} catch (BusinessException eccezione) {
-			log.error("errore di business in rimuovi", eccezione);
-			throw eccezione;
-		} catch (Exception eccezione) {
-			log.error("errore inatteso in rimuovi", eccezione);
-			throw new BusinessException("Errore durante l'eliminazione del movimento", eccezione);
-		} finally {
-			log.debug("uscita dal metodo rimuovi");
-		}
-	}
 }

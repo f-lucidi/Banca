@@ -5,6 +5,8 @@ import javax.ejb.Local;
 import exolab.banca.utility.dto.DashboardResponseDTO;
 import exolab.banca.utility.dto.MovimentoRequestDTO;
 import exolab.banca.utility.dto.MovimentoResponseDTO;
+import exolab.banca.utility.dto.PagamentoCartaRequestDTO;
+import exolab.banca.utility.dto.PagamentoCartaResponseDTO;
 import exolab.banca.utility.dto.PagamentoRequestDTO;
 import exolab.banca.utility.errors.BusinessException;
 
@@ -16,8 +18,8 @@ import exolab.banca.utility.errors.BusinessException;
  * meta' AUTONOMA e una INTERNA, e' tutta orchestrazione esposta - le operazioni
  * cross-controller sui Movimenti, sullo STATO di Utente+Conti e la lettura della
  * Dashboard. La iniettano {@code UtenteApiImpl} (disattivaUtente, riattivaUtente),
- * {@code MovimentoApiImpl} (creaMovimento, eseguiBonifico, eliminaMovimento) e
- * {@code DashboardApiImpl} (getDashboard).
+ * {@code MovimentoApiImpl} (creaMovimento, eseguiBonifico), {@code DashboardApiImpl}
+ * (getDashboard) e {@code PagamentoCartaApiImpl} (eseguiPagamentoCarta).
  */
 @Local
 public interface ICommonController {
@@ -30,7 +32,7 @@ public interface ICommonController {
 
 	MovimentoResponseDTO eseguiPagamento(PagamentoRequestDTO richiestaPagamentoDTO) throws BusinessException;
 
-	void eliminaMovimento(Integer id, String emailChiamante) throws BusinessException;
-
 	DashboardResponseDTO getDashboard(String emailChiamante, Integer offset, Integer limite) throws BusinessException;
+	
+	PagamentoCartaResponseDTO eseguiPagamentoCarta(PagamentoCartaRequestDTO richiestaPagamentoCartaDTO) throws BusinessException;
 }

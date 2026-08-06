@@ -10,15 +10,15 @@ import exolab.banca.utility.constants.ApiPaths;
 import exolab.banca.utility.dto.ChiamanteRequestDTO;
 import exolab.banca.utility.dto.MovimentoRequestDTO;
 import exolab.banca.utility.dto.PagamentoRequestDTO;
-import exolab.banca.utility.dto.ResponseDTO;
+import javax.ws.rs.core.Response;
 
 /**
  * Contratto REST dei Movimenti.
  *
  * URL base: http://localhost:8080/banca/api/movimenti
  *
- * Scritture: creazione (versamento/pagamento, con aggiornamento del saldo) ed
- * eliminazione con storno del saldo; le orchestra la testa.
+ * Scritture: creazione (versamento/pagamento, con aggiornamento del saldo); le
+ * orchestra la testa.
  * Letture: lista e dettaglio, per l'ESTRATTO CONTO (erano state rimosse quando non
  * previste dai casi d'uso, sono tornate col frontend). La modifica della causale
  * resta fuori.
@@ -36,7 +36,7 @@ public interface MovimentoApi {
 	@POST
 	@Path(ApiPaths.ALL_MOVIMENTI)
 	@Consumes(MediaType.APPLICATION_JSON)
-	ResponseDTO getAllMovimenti(ChiamanteRequestDTO richiestaChiamanteDTO);
+	Response getAllMovimenti(ChiamanteRequestDTO richiestaChiamanteDTO);
 
 	/**
 	 * POST /api/movimenti/getMovimentoById  ->  dettaglio di un movimento (id nel body).
@@ -45,19 +45,13 @@ public interface MovimentoApi {
 	@POST
 	@Path(ApiPaths.MOVIMENTO_BY_ID)
 	@Consumes(MediaType.APPLICATION_JSON)
-	ResponseDTO getMovimentoById(MovimentoRequestDTO richiestaMovimentoDTO);
+	Response getMovimentoById(MovimentoRequestDTO richiestaMovimentoDTO);
 
 	/** POST /api/movimenti/createMovimento  ->  crea un movimento e aggiorna il saldo del conto */
 	@POST
 	@Path(ApiPaths.CREATE_MOVIMENTO)
 	@Consumes(MediaType.APPLICATION_JSON)
-	ResponseDTO createMovimento(MovimentoRequestDTO richiestaMovimentoDTO);
-
-	/** POST /api/movimenti/deleteMovimento  ->  elimina un movimento e storna il saldo (id nel body) */
-	@POST
-	@Path(ApiPaths.DELETE_MOVIMENTO)
-	@Consumes(MediaType.APPLICATION_JSON)
-	ResponseDTO deleteMovimento(MovimentoRequestDTO richiestaMovimentoDTO);
+	Response createMovimento(MovimentoRequestDTO richiestaMovimentoDTO);
 
 	/**
 	 * POST /api/movimenti/createPagamento  ->  ENDPOINT UNICO dei pagamenti. Il body e'
@@ -68,5 +62,5 @@ public interface MovimentoApi {
 	@POST
 	@Path(ApiPaths.CREATE_PAGAMENTO)
 	@Consumes(MediaType.APPLICATION_JSON)
-	ResponseDTO createPagamento(PagamentoRequestDTO richiestaPagamentoDTO);
+	Response createPagamento(PagamentoRequestDTO richiestaPagamentoDTO);
 }

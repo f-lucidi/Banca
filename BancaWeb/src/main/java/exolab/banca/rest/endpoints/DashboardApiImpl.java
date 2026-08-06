@@ -16,7 +16,7 @@ import exolab.banca.utility.dto.ChiamanteRequestDTO;
 import exolab.banca.utility.dto.ContoRequestDTO;
 import exolab.banca.utility.dto.ContoResponseDTO;
 import exolab.banca.utility.dto.DashboardResponseDTO;
-import exolab.banca.utility.dto.ResponseDTO;
+import javax.ws.rs.core.Response;
 import exolab.banca.utility.errors.BusinessException;
 
 /**
@@ -44,7 +44,7 @@ public class DashboardApiImpl implements DashboardApi {
 	private IContoController contoController;
 
 	@Override
-	public ResponseDTO getDashboard(Integer offset, Integer limite, ChiamanteRequestDTO richiestaChiamanteDTO) {
+	public Response getDashboard(Integer offset, Integer limite, ChiamanteRequestDTO richiestaChiamanteDTO) {
 		String emailChiamante = richiestaChiamanteDTO.getEmailChiamante();
 		log.debug("inizio metodo getDashboard in DashboardApiImpl, emailChiamante={}, offset={}, limite={}",
 				emailChiamante, offset, limite);
@@ -59,7 +59,7 @@ public class DashboardApiImpl implements DashboardApi {
 	}
 
 	@Override
-	public ResponseDTO getContiByUtente(ContoRequestDTO richiestaContoDTO) {
+	public Response getContiByUtente(ContoRequestDTO richiestaContoDTO) {
 		log.debug("inizio metodo getContiByUtente in DashboardApiImpl, idUtente={}", richiestaContoDTO.getIdUtente());
 		try {
 			List<ContoResponseDTO> contiTrovati = contoController.getContiByUtente(richiestaContoDTO.getIdUtente(),

@@ -12,7 +12,6 @@ public class ContoRequestDTO {
 
 	private Integer id;
 	private String iban;
-	private String intestatario;
 	private Integer idUtente;
 	private Integer idCarta;
 	/**
@@ -46,14 +45,6 @@ public class ContoRequestDTO {
 		this.iban = iban;
 	}
 
-	public String getIntestatario() {
-		return intestatario;
-	}
-
-	public void setIntestatario(String intestatario) {
-		this.intestatario = intestatario;
-	}
-
 	public Integer getIdUtente() {
 		return idUtente;
 	}
@@ -72,7 +63,7 @@ public class ContoRequestDTO {
 
 	@Override
 	public String toString() {
-		return "ContoRequestDTO [id=" + id + ", iban=" + iban + ", intestatario=" + intestatario + ", idUtente="
-				+ idUtente + ", idCarta=" + idCarta + ", emailChiamante=" + emailChiamante + "]";
+		return "ContoRequestDTO [id=" + id + ", iban=" + iban + ", idUtente=" + idUtente + ", idCarta=" + idCarta
+				+ ", emailChiamante=" + emailChiamante + "]";
 	}
 }

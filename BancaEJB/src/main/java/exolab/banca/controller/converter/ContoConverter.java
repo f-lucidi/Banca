@@ -46,7 +46,6 @@ public class ContoConverter {
 		// id presente solo in update; in create resta null (l'INSERT lo ignora, useGeneratedKeys)
 		contoEntity.setId(richiestaContoDTO.getId());
 		contoEntity.setIban(richiestaContoDTO.getIban());
-		contoEntity.setIntestatario(richiestaContoDTO.getIntestatario());
 		// SALDO non impostato: lo gestisce il server (DB DEFAULT 0 / non modificabile in update)
 
 		// utente (titolare) come scheletro: solo id (obbligatorio)
@@ -75,7 +74,6 @@ public class ContoConverter {
 		ContoResponseDTO contoResponseDTO = new ContoResponseDTO();
 		contoResponseDTO.setId(contoEntity.getId());
 		contoResponseDTO.setIban(contoEntity.getIban());
-		contoResponseDTO.setIntestatario(contoEntity.getIntestatario());
 		contoResponseDTO.setSaldo(contoEntity.getSaldo());
 		contoResponseDTO.setDataUltimoAggiornamento(contoEntity.getDataUltimoAggiornamento());
 

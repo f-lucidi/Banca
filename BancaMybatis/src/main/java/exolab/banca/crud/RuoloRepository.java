@@ -1,7 +1,5 @@
 package exolab.banca.crud;
 
-import java.util.List;
-
 import org.apache.ibatis.session.SqlSession;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -46,17 +44,6 @@ public class RuoloRepository {
 		} catch (Exception eccezione) {
 			log.error("[RuoloRepository] findById - ERRORE", eccezione);
 			throw new BusinessException("Errore durante il recupero del ruolo con id " + id, eccezione);
-		}
-	}
-
-	/** Elenco completo. Gli errori tecnici diventano BusinessException (500). */
-	public List<Ruolo> findAll(SqlSession sessione) throws BusinessException {
-		log.debug("[RuoloRepository] findAll - START");
-		try {
-			return getMapper(sessione).findAll();
-		} catch (Exception eccezione) {
-			log.error("[RuoloRepository] findAll - ERRORE", eccezione);
-			throw new BusinessException("Errore durante il recupero dei ruoli", eccezione);
 		}
 	}
 }

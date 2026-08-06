@@ -1,0 +1,10 @@
+# Contesto di build piu' leggero e riproducibile: escludo output e roba d'IDE.
+# I sorgenti e i pom NON vanno esclusi: servono a Maven nello stage 1.
+**/target/
+.git/
+.gitignore
+**/.settings/
+**/.project
+**/.classpath
+**/*.iml
+.idea/

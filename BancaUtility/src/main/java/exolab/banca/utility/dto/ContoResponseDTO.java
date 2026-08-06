@@ -14,7 +14,6 @@ public class ContoResponseDTO {
 
 	private Integer id;
 	private String iban;
-	private String intestatario;
 	private Double saldo;
 	private LocalDateTime dataUltimoAggiornamento;
 	private UtenteResponseDTO utente;
@@ -37,14 +36,6 @@ public class ContoResponseDTO {
 
 	public void setIban(String iban) {
 		this.iban = iban;
-	}
-
-	public String getIntestatario() {
-		return intestatario;
-	}
-
-	public void setIntestatario(String intestatario) {
-		this.intestatario = intestatario;
 	}
 
 	public Double getSaldo() {
@@ -89,8 +80,7 @@ public class ContoResponseDTO {
 
 	@Override
 	public String toString() {
-		return "ContoResponseDTO [id=" + id + ", iban=" + iban + ", intestatario=" + intestatario + ", saldo=" + saldo
-				+ ", dataUltimoAggiornamento=" + dataUltimoAggiornamento + ", utente=" + utente + ", carta=" + carta
-				+ ", stato=" + stato + "]";
+		return "ContoResponseDTO [id=" + id + ", iban=" + iban + ", saldo=" + saldo + ", dataUltimoAggiornamento="
+				+ dataUltimoAggiornamento + ", utente=" + utente + ", carta=" + carta + ", stato=" + stato + "]";
 	}
 }

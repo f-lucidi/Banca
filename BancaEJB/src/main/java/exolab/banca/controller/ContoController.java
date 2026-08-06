@@ -4,6 +4,7 @@ import exolab.banca.controller.interfaces.IContoController;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 import javax.ejb.Stateful;
 
@@ -36,13 +37,13 @@ import exolab.banca.utility.errors.TipoErrore;
  *
  * Ospita anche la logica del SALDO, che INVECE e' sempre guidata dalla testa:
  * nelle operazioni sui Movimenti e' {@link CommonController} a registrare il
- * movimento e poi a chiedere qui di applicare/stornare l'effetto
- * ({@link #applicaMovimentoAlSaldo} / {@link #stornaMovimentoDalSaldo}), tutto
- * sulla SUA sessione -> atomico, un solo commit.
+ * movimento e poi a chiedere qui di applicare l'effetto
+ * ({@link #applicaMovimentoAlSaldo}), tutto sulla SUA sessione -> atomico, un
+ * solo commit.
  *
  * Di qui la divisione, da non confondere:
  * <ul>
- * <li>AUTONOMI (senza SqlSession in firma, es. {@link #getAllConti}): aprono la
+ * <li>AUTONOMI (senza SqlSession in firma, es. {@link #creaConto}): aprono la
  * PROPRIA sessione (begin() in scrittura, getSqlSession() in sola lettura),
  * committano in scrittura, chiudono nel finally;</li>
  * <li>INTERNI (con SqlSession come PRIMO parametro, es.
@@ -61,53 +62,6 @@ public class ContoController extends SqlSessionHandler implements IContoControll
 
 	// helper di calcolo del saldo: applica/storna il delta con la guardia sui fondi
 	private final CalcoloSaldo calcoloSaldo = new CalcoloSaldo();
-
-	/**
-	 * AUTONOMO: l'operatore vede TUTTI i conti (disattivati inclusi, con lo stato
-	 * nella response perche' ci disegni sopra il flag); il cliente solo i PROPRI e
-	 * solo se ATTIVI. Il filtro sta qui e non nel browser: prima la lista partiva
-	 * intera e la scremava il frontend, cioe' chiunque guardasse la risposta vedeva
-	 * i conti (e i saldi) di tutti. Sola lettura: nessun commit.
-	 *
-	 * NB: nascondere qui il conto disattivato e' cosmetica, non sicurezza - il
-	 * cliente conosce l'id del proprio conto e potrebbe chiamare lo stesso le
-	 * operazioni. Il blocco vero e' in {@link CommonController}, sui movimenti.
-	 */
-	public List<ContoResponseDTO> getAllConti(String emailChiamante) throws BusinessException {
-		log.debug("inizio metodo getAllConti");
-		try {
-			List<String> erroriAutorizzazione = new ArrayList<>();
-			Utente utenteDaVerificare = new UtenteController().findByEmail(getSqlSession(), emailChiamante.trim());
-			if (AutorizzazioneValidator.verificaRuoloEAttivazione(utenteDaVerificare, erroriAutorizzazione).size() > 0) {
-				throw new BusinessException(TipoErrore.ACCESSO_NEGATO, String.join("; ", erroriAutorizzazione));
-			}
-			List<ContoResponseDTO> contiTrovati = findAll(getSqlSession());
-			if (AutorizzazioneValidator.isOperatore(utenteDaVerificare)) {
-				return contiTrovati;
-			} else {
-				List<ContoResponseDTO> contiDelChiamante = new ArrayList<>();
-				for (ContoResponseDTO conto : contiTrovati) {
-					// la regola "e' suo ED e' attivo" sta in ContoValidation: la stessa
-					// che MovimentoController applica ai movimenti
-					if (ContoValidation.isVisibileAlCliente(conto, utenteDaVerificare.getId())) {
-						contiDelChiamante.add(conto);
-					}
-				}
-				log.debug("cliente {}: {} conti attivi su {}", emailChiamante, contiDelChiamante.size(),
-						contiTrovati.size());
-				return contiDelChiamante;
-			}
-		} catch (BusinessException eccezione) {
-			log.error("errore di business in getAllConti", eccezione);
-			throw eccezione;
-		} catch (Exception eccezione) {
-			log.error("errore inatteso in getAllConti", eccezione);
-			throw new BusinessException("Errore durante l'operazione getAllConti", eccezione);
-		} finally {
-			chiudiInSicurezza();
-			log.debug("uscita dal metodo getAllConti");
-		}
-	}
 
 	/** AUTONOMO: apertura conto, riservata all'operatore. Scrittura: commit qui. */
 	public ContoResponseDTO creaConto(ContoRequestDTO richiestaContoDTO) throws BusinessException {
@@ -338,6 +292,31 @@ public class ContoController extends SqlSessionHandler implements IContoControll
 	}
 
 	/**
+	 * CROSS-ENTITA' (usato dall'orchestrazione del PAGAMENTO CON CARTA nella testa):
+	 * carica il Conto da ADDEBITARE a partire dall'id della carta. Ritorna null se
+	 * nessun conto e' associato a quella carta: la testa decide come reagire (a quel
+	 * punto l'auth carta e' gia' passata, quindi il messaggio non e' piu' opaco).
+	 * Ritorna un Optional dell'ENTITY (vuoto se nessun conto): alla testa servono saldo
+	 * (capienza) e stato del conto.
+	 */
+	public Optional<Conto> caricaPerCarta(SqlSession sessione, Integer idCarta) throws BusinessException {
+		log.debug("inizio metodo caricaPerCarta, idCarta={}", idCarta);
+		try {
+			Optional<Conto> conto = new ContoRepository().findByIdCarta(sessione, idCarta);
+			log.debug("caricato {}", conto);
+			return conto;
+		} catch (BusinessException eccezione) {
+			log.error("errore di business in caricaPerCarta", eccezione);
+			throw eccezione;
+		} catch (Exception eccezione) {
+			log.error("errore inatteso in caricaPerCarta", eccezione);
+			throw new BusinessException("Errore durante il recupero del conto per carta", eccezione);
+		} finally {
+			log.debug("uscita dal metodo caricaPerCarta");
+		}
+	}
+
+	/**
 	 * INTERNO (cascata da disattivaUtente/riattivaUtente nella testa): porta TUTTI
 	 * i conti di un utente allo stato indicato, con un solo UPDATE. Sulla sessione
 	 * di chi chiama, NIENTE commit: sta nella stessa transazione dell'utente.
@@ -398,38 +377,4 @@ public class ContoController extends SqlSessionHandler implements IContoControll
 		}
 	}
 
-	/**
-	 * CROSS-ENTITA' (usato dall'orchestrazione dei Movimenti nella testa): STORNA
-	 * l'effetto del movimento sul saldo (rimette il delta) prima di eliminarlo.
-	 * Verifica che il conto sia OPERATIVO (disattivato -> 409, niente
-	 * eliminazione), calcola il saldo post-storno (sotto zero -> 409) e aggiorna
-	 * saldo+timestamp del conto. NIENTE commit: lo fa la testa.
-	 *
-	 * L'altro dei due metodi che scrivono il saldo, quindi l'altra meta' della
-	 * guardia: anche uno storno e' movimento, e un conto chiuso non si muove
-	 * nemmeno per correggere. Vedi {@link #applicaMovimentoAlSaldo}.
-	 */
-	public void stornaMovimentoDalSaldo(SqlSession sessione, Movimento movimento) throws BusinessException {
-		log.debug("inizio metodo stornaMovimentoDalSaldo, idMovimento={}", movimento.getId());
-		List<String> erroriValidazione = new ArrayList<>();
-		try {
-			Conto conto = movimento.getConto();
-			// lancia da sola (409) se il conto e' disattivato: niente isEmpty() qui
-			ContoValidation.validaContoAttivo(conto, erroriValidazione);
-			Double nuovoSaldo = calcoloSaldo.saldoDopoStorno(conto.getSaldo(), movimento.getImporto(),
-					movimento.getTipoTransazione().getDescrizione());
-			conto.setSaldo(nuovoSaldo);
-			conto.setDataUltimoAggiornamento(LocalDateTime.now());
-			new ContoRepository().aggiornaSaldo(sessione, conto);
-			log.debug("saldo stornato, nuovoSaldo={}", nuovoSaldo);
-		} catch (BusinessException eccezione) {
-			log.error("errore di business in stornaMovimentoDalSaldo", eccezione);
-			throw eccezione;
-		} catch (Exception eccezione) {
-			log.error("errore inatteso in stornaMovimentoDalSaldo", eccezione);
-			throw new BusinessException("Errore durante lo storno del movimento dal saldo", eccezione);
-		} finally {
-			log.debug("uscita dal metodo stornaMovimentoDalSaldo");
-		}
-	}
 }

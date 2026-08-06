@@ -21,6 +21,7 @@ import exolab.banca.utility.dto.UtenteRequestDTO;
 import exolab.banca.utility.dto.UtenteResponseDTO;
 import exolab.banca.utility.errors.BusinessException;
 import exolab.banca.utility.errors.TipoErrore;
+import exolab.banca.utility.errors.ValidazioneException;
 
 /**
  * Logica di business sugli Utenti (DTO al confine, conversione qui). TENTACOLO
@@ -66,27 +67,28 @@ public class UtenteController extends SqlSessionHandler implements IUtenteContro
 	/** AUTONOMO: creazione riservata all'operatore. Scrittura: commit qui. */
 	public UtenteResponseDTO creaUtente(UtenteRequestDTO richiestaUtenteDTO) throws BusinessException {
 		log.debug("inizio metodo creaUtente");
+		List<String> listaErrori = new ArrayList<>();
 		try {
 			// creazione riservata all'operatore: autenticazione + ADMIN, PRIMA di begin()
-			List<String> erroriAutorizzazione = new ArrayList<>();
-			Utente utenteDaVerificare = findByEmail(getSqlSession(), richiestaUtenteDTO.getEmailChiamante().trim());
-			if (AutorizzazioneValidator.verificaOperatore(utenteDaVerificare, erroriAutorizzazione).size() > 0) {
-				throw new BusinessException(TipoErrore.ACCESSO_NEGATO, String.join("; ", erroriAutorizzazione));
+			Utente chiamanteDaVerificare = findByEmail(getSqlSession(), richiestaUtenteDTO.getEmailChiamante().trim());
+			if (AutorizzazioneValidator.verificaOperatore(chiamanteDaVerificare, listaErrori).size() > 0) {
+				throw new BusinessException(TipoErrore.ACCESSO_NEGATO, String.join("; ", listaErrori));
+			} else {
+				validazioniUtente(listaErrori, richiestaUtenteDTO);
+				begin();
+				// converto, inserisco e RICARICO con ruolo/stato dal JOIN (email/cf duplicati
+				// -> VIOLAZIONE_VINCOLO 409; ID_RUOLO inesistente/nullo -> 409 sul vincolo FK)
+				Utente utenteDaInserire = UtenteConverter.convertiRichiestaInUtente(richiestaUtenteDTO);
+				new UtenteRepository().insert(getSqlSession(), utenteDaInserire);
+				Utente utenteRicaricato = new UtenteRepository().findById(getSqlSession(), utenteDaInserire.getId());
+				UtenteResponseDTO utenteInserito = UtenteConverter.convertiUtenteInResponse(utenteRicaricato);
+				commit();
+				return utenteInserito;
 			}
-			begin();
-			// validazione: strutturale (no DB) + sostanziale (esistenza a DB del ruolo).
-			// Lanciano da sole, niente isEmpty() qui.
-			List<String> erroriValidazione = new ArrayList<>();
-			UtenteValidation.validaUtente(richiestaUtenteDTO, erroriValidazione);
-			UtenteValidation.validaSostanziale(richiestaUtenteDTO, getSqlSession(), erroriValidazione);
-			// converto, inserisco e RICARICO con ruolo/stato dal JOIN (email/cf duplicati
-			// -> VIOLAZIONE_VINCOLO 409; ID_RUOLO inesistente/nullo -> 409 sul vincolo FK)
-			Utente utenteDaInserire = UtenteConverter.convertiRichiestaInUtente(richiestaUtenteDTO);
-			new UtenteRepository().insert(getSqlSession(), utenteDaInserire);
-			Utente utenteRicaricato = new UtenteRepository().findById(getSqlSession(), utenteDaInserire.getId());
-			UtenteResponseDTO utenteInserito = UtenteConverter.convertiUtenteInResponse(utenteRicaricato);
-			commit();
-			return utenteInserito;
+		} catch (ValidazioneException eccezione) {
+			log.error("errore tecnico nella validazione di creaUtente, eseguo rollback", eccezione);
+			rollbackSeAttiva("creaUtente");
+			throw eccezione;
 		} catch (BusinessException eccezione) {
 			log.error("errore di business in creaUtente, eseguo rollback", eccezione);
 			rollbackSeAttiva("creaUtente");
@@ -102,6 +104,41 @@ public class UtenteController extends SqlSessionHandler implements IUtenteContro
 	}
 
 	/**
+	 * Validazioni della CREAZIONE: strutturale PRIMA, poi - solo se pulita - la
+	 * sostanziale. Ogni layer col suo check e throw immediato (VALIDAZIONE -> 400),
+	 * come eseguiBonifico nel CommonController: se la strutturale trova errori, la
+	 * sostanziale (che tocca il DB) NON parte (short-circuit).
+	 */
+	private void validazioniUtente(List<String> errori, UtenteRequestDTO utenteDTO) throws BusinessException {
+		UtenteValidation.validaUtente(utenteDTO, errori);
+		if (errori.size() > 0) {
+			throw new BusinessException(TipoErrore.VALIDAZIONE, String.join("; ", errori));
+		} else {
+			UtenteValidation.validaSostanziale(utenteDTO, getSqlSession(), errori);
+		}
+		if (errori.size() > 0) {
+			throw new BusinessException(TipoErrore.VALIDAZIONE, String.join("; ", errori));
+		}
+	}
+
+	/**
+	 * Gemello di {@link #validazioniUtente} per l'AGGIORNAMENTO: identico schema
+	 * strutturale -> sostanziale, ma la strutturale e' {@code validaUtenteUpdate}
+	 * (id obbligatorio, niente password).
+	 */
+	private void validazioniUtenteUpdate(List<String> errori, UtenteRequestDTO utenteDTO) throws BusinessException {
+		UtenteValidation.validaUtenteUpdate(utenteDTO, errori);
+		if (errori.size() > 0) {
+			throw new BusinessException(TipoErrore.VALIDAZIONE, String.join("; ", errori));
+		} else {
+			UtenteValidation.validaSostanziale(utenteDTO, getSqlSession(), errori);
+		}
+		if (errori.size() > 0) {
+			throw new BusinessException(TipoErrore.VALIDAZIONE, String.join("; ", errori));
+		}
+	}
+
+	/**
 	 * AUTONOMO: l'operatore aggiorna chiunque; il cliente solo il PROPRIO profilo
 	 * (id del DTO == id del chiamante), altrimenti 403. Scrittura: commit qui.
 	 */
@@ -112,19 +149,21 @@ public class UtenteController extends SqlSessionHandler implements IUtenteContro
 			// l'operatore chiunque. Autenticazione + proprieta', PRIMA di begin().
 			List<String> erroriAutorizzazione = new ArrayList<>();
 			Utente utenteDaVerificare = findByEmail(getSqlSession(), richiestaUtenteDTO.getEmailChiamante().trim());
-			if (AutorizzazioneValidator.verificaRuoloEAttivazione(utenteDaVerificare, erroriAutorizzazione).size() > 0) {
+			if (AutorizzazioneValidator.verificaChiamanteAttivo(utenteDaVerificare, erroriAutorizzazione)
+					.size() > 0) {
 				throw new BusinessException(TipoErrore.ACCESSO_NEGATO, String.join("; ", erroriAutorizzazione));
 			}
-			if (AutorizzazioneValidator.verificaAutorizzazioneRuolo(utenteDaVerificare, richiestaUtenteDTO.getId(),
-					erroriAutorizzazione).size() > 0) {
+			if (AutorizzazioneValidator
+					.verificaTitolareOOperatore(utenteDaVerificare, richiestaUtenteDTO.getId(), erroriAutorizzazione)
+					.size() > 0) {
 				throw new BusinessException(TipoErrore.ACCESSO_NEGATO, String.join("; ", erroriAutorizzazione));
 			}
-			begin();
-			// validazione: strutturale (id + campi, SENZA password) + sostanziale (ruolo).
-			// Lanciano da sole, niente isEmpty() qui.
+			// validazione PRIMA di begin() (come creaUtente): sono letture
+			// (getSqlSession in sola lettura), e se fallisce non apriamo una
+			// transazione da rollare subito dopo
 			List<String> erroriValidazione = new ArrayList<>();
-			UtenteValidation.validaUtenteUpdate(richiestaUtenteDTO, erroriValidazione);
-			UtenteValidation.validaSostanziale(richiestaUtenteDTO, getSqlSession(), erroriValidazione);
+			validazioniUtenteUpdate(erroriValidazione, richiestaUtenteDTO);
+			begin();
 			// esistenza: se manca lancia EntitaNonTrovataException prima di aggiornare
 			new UtenteRepository().findById(getSqlSession(), richiestaUtenteDTO.getId());
 			// converto e aggiorno (la PASSWORD non la tocca il mapper), poi RICARICO con
@@ -135,6 +174,10 @@ public class UtenteController extends SqlSessionHandler implements IUtenteContro
 			UtenteResponseDTO utenteAggiornato = UtenteConverter.convertiUtenteInResponse(utenteRicaricato);
 			commit();
 			return utenteAggiornato;
+		} catch (ValidazioneException eccezione) {
+			log.error("errore tecnico nella validazione di aggiornaUtemte, eseguo rollback", eccezione);
+			rollbackSeAttiva("aggiornaUtente");
+			throw eccezione;
 		} catch (BusinessException eccezione) {
 			log.error("errore di business in aggiornaUtente, eseguo rollback", eccezione);
 			rollbackSeAttiva("aggiornaUtente");
@@ -266,7 +309,7 @@ public class UtenteController extends SqlSessionHandler implements IUtenteContro
 			log.debug("uscita dal metodo findById");
 		}
 	}
-	
+
 	public Utente findByEmail(SqlSession sessione, String email) throws BusinessException {
 		log.debug("inizio metodo findByEmail, email={}", email);
 		try {
@@ -291,8 +334,8 @@ public class UtenteController extends SqlSessionHandler implements IUtenteContro
 	 * email, poi delega la congruenza (utente esistente + password corretta +
 	 * utente ATTIVO). Le due validazioni ACCUMULANO e ritornano la lista, come
 	 * tutte le altre; e' QUI che la lista piena diventa un errore di tipo
-	 * CREDENZIALI_NON_VALIDE -> 401, e non una ValidazioneException -> 400.
-	 * Sola lettura: nessun commit.
+	 * CREDENZIALI_NON_VALIDE -> 401, e non una ValidazioneException -> 400. Sola
+	 * lettura: nessun commit.
 	 *
 	 * Il disattivato lo respinge validaCongruenza, con lo STESSO 401 di una
 	 * password sbagliata: un messaggio dedicato direbbe a chiunque provi che

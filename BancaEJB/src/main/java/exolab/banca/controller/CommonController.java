@@ -16,10 +16,13 @@ import org.apache.logging.log4j.Logger;
 
 import exolab.banca.controller.converter.MovimentoConverter;
 import exolab.banca.controller.policy.AutorizzazioneValidator;
+import exolab.banca.controller.validations.CartaValidation;
 import exolab.banca.controller.validations.ContoValidation;
 import exolab.banca.controller.validations.PagamentoValidation;
 import exolab.banca.utility.calcolo.PaginazioneValidation;
+import exolab.banca.crud.CartaRepository;
 import exolab.banca.crud.SqlSessionHandler;
+import exolab.banca.model.Carta;
 import exolab.banca.model.Conto;
 import exolab.banca.model.Movimento;
 import exolab.banca.model.TipoTransazione;
@@ -31,9 +34,10 @@ import exolab.banca.utility.dto.ContoResponseDTO;
 import exolab.banca.utility.dto.DashboardResponseDTO;
 import exolab.banca.utility.dto.MovimentoRequestDTO;
 import exolab.banca.utility.dto.MovimentoResponseDTO;
+import exolab.banca.utility.dto.PagamentoCartaRequestDTO;
+import exolab.banca.utility.dto.PagamentoCartaResponseDTO;
 import exolab.banca.utility.dto.PagamentoRequestDTO;
 import exolab.banca.utility.dto.TipoTransazioneResponseDTO;
-import exolab.banca.utility.dto.UtenteResponseDTO;
 import exolab.banca.utility.errors.BusinessException;
 import exolab.banca.utility.errors.TipoErrore;
 import exolab.banca.utility.errors.ValidazioneException;
@@ -42,7 +46,7 @@ import exolab.banca.utility.errors.ValidazioneException;
  * TESTA del polipo: coordina le operazioni CROSS-CONTROLLER, cioe' le sole che
  * toccano piu' aggregati e non possono quindi appartenere a un tentacolo solo -
  * quelle sui MOVIMENTI, che sono sempre "scrivi il movimento E muovi il saldo
- * del conto" (creaMovimento, eseguiBonifico, eliminaMovimento).
+ * del conto" (creaMovimento, eseguiBonifico, eseguiPagamentoCarta).
  *
  * "Cross-aggregato" e non "cross-tabella": getAllConti joina cinque tabelle e
  * resta un tentacolo autonomo, perche' e' pur sempre il Conto con le sue
@@ -56,8 +60,7 @@ import exolab.banca.utility.errors.ValidazioneException;
  * Tutto il resto NON passa piu' di qui: le operazioni che riguardano un solo
  * aggregato sono AUTONOME nel rispettivo tentacolo, che possiede la propria
  * sessione e viene iniettato direttamente dal suo ApiImpl (vedi
- * {@link ContoController}, {@link UtenteController}, {@link RuoloController},
- * {@link TipoTransazioneController}).
+ * {@link ContoController} e {@link UtenteController}).
  *
  * Qui la SqlSession la POSSIEDE la testa: la apre ({@code begin()}), la PASSA
  * come parametro ai metodi INTERNI dei tentacoli, poi committa e chiude LEI
@@ -91,6 +94,8 @@ public class CommonController extends SqlSessionHandler implements ICommonContro
 	private IMovimentoController movimentoController;
 	@Inject
 	private IUtenteController utenteController;
+
+	private static final String CARTA_NON_VALIDA = "dati carta non validi";
 
 	// ═════════════════════════════════════════ STATO
 	// ═════════════════════════════════════════
@@ -149,12 +154,12 @@ public class CommonController extends SqlSessionHandler implements ICommonContro
 	private void cambiaStatoUtente(Integer id, Integer idStato, String emailChiamante) throws BusinessException {
 		log.debug("inizio metodo cambiaStatoUtente, id={}, idStato={}", id, idStato);
 		try {
-			// operazione riservata all'operatore: autenticazione + ruolo ADMIN, PRIMA di begin()
+			// operazione riservata all'operatore: autenticazione + ruolo ADMIN, PRIMA di
+			// begin()
 			List<String> erroriAutorizzazione = new ArrayList<>();
 			Utente utenteDaVerificare = new UtenteController().findByEmail(getSqlSession(), emailChiamante.trim());
-			if (AutorizzazioneValidator.verificaOperatore(utenteDaVerificare, erroriAutorizzazione).size() > 0) {
-				throw new BusinessException(TipoErrore.ACCESSO_NEGATO, String.join("; ", erroriAutorizzazione));
-			}
+			respingiSeNonAutorizzato(
+					AutorizzazioneValidator.verificaOperatore(utenteDaVerificare, erroriAutorizzazione));
 			begin();
 			utenteController.aggiornaStato(getSqlSession(), id, idStato);
 			contoController.aggiornaStatoPerUtente(getSqlSession(), id, idStato);
@@ -194,20 +199,15 @@ public class CommonController extends SqlSessionHandler implements ICommonContro
 			// identificato non si rivela via 404 se quell'id esiste (enumerazione).
 			Utente utenteDaVerificare = new UtenteController().findByEmail(getSqlSession(),
 					richiestaMovimentoDTO.getEmailChiamante().trim());
-			if (AutorizzazioneValidator.verificaRuoloEAttivazione(utenteDaVerificare, errori).size() > 0) {
-				throw new BusinessException(TipoErrore.ACCESSO_NEGATO, String.join("; ", errori));
-			}
+			respingiSeNonAutorizzato(AutorizzazioneValidator.verificaChiamanteAttivo(utenteDaVerificare, errori));
 			// ora che il chiamante e' identificato, carico il conto bersaglio (404 se
 			// assente)
 			Conto contoBersaglio = contoController.caricaPerId(getSqlSession(), richiestaMovimentoDTO.getIdConto());
 			// AUTORIZZAZIONE sulla PROPRIETA' (403): opero sul MIO conto (o sono
 			// operatore),
 			// non su quello di chiunque conoscendone il solo id.
-			if (AutorizzazioneValidator
-					.verificaAutorizzazioneRuolo(utenteDaVerificare, contoBersaglio.getUtente().getId(), errori)
-					.size() > 0) {
-				throw new BusinessException(TipoErrore.ACCESSO_NEGATO, String.join("; ", errori));
-			}
+			respingiSeNonAutorizzato(AutorizzazioneValidator.verificaTitolareOOperatore(utenteDaVerificare,
+					contoBersaglio.getUtente().getId(), errori));
 			// da qui la TRANSAZIONE: begin() avvolge SOLO le scritture
 			begin();
 			Movimento movimento = movimentoController.registra(getSqlSession(), richiestaMovimentoDTO);
@@ -257,33 +257,30 @@ public class CommonController extends SqlSessionHandler implements ICommonContro
 	private MovimentoResponseDTO eseguiBonifico(PagamentoRequestDTO pagamentoDto) throws BusinessException {
 		log.debug("inizio metodo eseguiBonifico, dto={}", pagamentoDto);
 		try {
-			// valida sintattica
 			List<String> errori = new ArrayList<>();
+			// valida sintattica
 			if (PagamentoValidation.validaSintatticaBonifico(pagamentoDto, errori).size() > 0) {
 				throw new BusinessException(TipoErrore.VALIDAZIONE, String.join("; ", errori));
+			} else {
+				// PROLOGO comune: authn (403) + carico il conto mittente (404) + authz sulla
+				// PROPRIETA' del conto (403), nell'ordine di sicurezza non negoziabile.
+				Conto contoMittente = identificaEAutorizzaSulConto(pagamentoDto, errori);
+				// destinatario per IBAN (404 se assente): l'authz sul mittente e' gia' fatta,
+				// quindi rivelarlo ora non espone nulla di un conto non del chiamante.
+				Conto contoDestinatario = contoController.caricaPerIban(getSqlSession(),
+						pagamentoDto.getIbanDestinatario().trim());
+				// validazioni SOSTANZIALI (non-uguaglianza, capienza) + OPERATIVITA' dei conti
+				validazioniSostanziali(pagamentoDto, contoMittente, contoDestinatario, errori);
+				// da qui la TRANSAZIONE: begin() e commit()
+				begin();
+				Double importo = pagamentoDto.getImporto();
+				Movimento movimentoUscita = eseguiPartePagamento(contoMittente.getId(),
+						TipoTransazioneCostanti.BONIFICO_USCITA, importo, pagamentoDto.getCausale());
+				eseguiPartePagamento(contoDestinatario.getId(), TipoTransazioneCostanti.BONIFICO_ENTRATA, importo,
+						pagamentoDto.getCausale());
+				commit();
+				return MovimentoConverter.convertiMovimentoInResponse(movimentoUscita);
 			}
-			// AUTENTICAZIONE (403) PRIMA di toccare il DB dei conti: a un chiamante non
-			// identificato non si rivela via 404 se un conto/IBAN esiste (enumerazione).
-			Utente utenteDaVerificare = new UtenteController().findByEmail(getSqlSession(),
-					pagamentoDto.getEmailChiamante().trim());
-			if (AutorizzazioneValidator.verificaRuoloEAttivazione(utenteDaVerificare, errori).size() > 0) {
-				throw new BusinessException(TipoErrore.ACCESSO_NEGATO, String.join("; ", errori));
-			}
-			// ora che il chiamante e' identificato, carico i conti (404 se assenti)
-			Conto contoMittente = contoController.caricaPerId(getSqlSession(), pagamentoDto.getIdConto());
-			Conto contoDestinatario = contoController.caricaPerIban(getSqlSession(),
-					pagamentoDto.getIbanDestinatario().trim());
-			// autorizzazione sulla PROPRIETA' del conto + validazioni sostanziali
-			validazioniSostanzialiERuolo(pagamentoDto, utenteDaVerificare, contoMittente, contoDestinatario, errori);
-			// da qui la TRANSAZIONE: begin() e commit()
-			begin();
-			Double importo = pagamentoDto.getImporto();
-			Movimento movimentoUscita = eseguiPartePagamento(contoMittente.getId(),
-					TipoTransazioneCostanti.BONIFICO_USCITA, importo, pagamentoDto.getCausale());
-			eseguiPartePagamento(contoDestinatario.getId(), TipoTransazioneCostanti.BONIFICO_ENTRATA, importo,
-					pagamentoDto.getCausale());
-			commit();
-			return MovimentoConverter.convertiMovimentoInResponse(movimentoUscita);
 		} catch (ValidazioneException eccezione) {
 			log.error("errore tecnico nella validazione di eseguiBonifico, eseguo rollback", eccezione);
 			rollbackSeAttiva("eseguiBonifico");
@@ -302,15 +299,8 @@ public class CommonController extends SqlSessionHandler implements ICommonContro
 		}
 	}
 
-	private void validazioniSostanzialiERuolo(PagamentoRequestDTO pagamentoDto, Utente utenteDaVerificare,
-			Conto contoMittente, Conto contoDestinatario, List<String> errori) throws BusinessException {
-		// AUTORIZZAZIONE sulla PROPRIETA' (403): il chiamante gia' identificato deve
-		// poter operare sul conto mittente (operatore sempre, cliente solo il suo).
-		if (AutorizzazioneValidator
-				.verificaAutorizzazioneRuolo(utenteDaVerificare, contoMittente.getUtente().getId(), errori)
-				.size() > 0) {
-			throw new BusinessException(TipoErrore.ACCESSO_NEGATO, String.join("; ", errori));
-		}
+	private void validazioniSostanziali(PagamentoRequestDTO pagamentoDto, Conto contoMittente, Conto contoDestinatario,
+			List<String> errori) throws BusinessException {
 		// SOSTANZIALE (400): non-uguaglianza + capienza sui conti GIA' letti, DOPO
 		// l'auth, cosi' il saldo lo scopre solo chi puo' operare sul conto.
 		if (PagamentoValidation
@@ -325,6 +315,43 @@ public class CommonController extends SqlSessionHandler implements ICommonContro
 		// 400 da un altro.
 		if (ContoValidation.validaContiAttivi(contoMittente, contoDestinatario, errori).size() > 0) {
 			throw new BusinessException(TipoErrore.VIOLAZIONE_VINCOLO, String.join("; ", errori));
+		}
+	}
+
+	private MovimentoResponseDTO eseguiRicarica(PagamentoRequestDTO richiestaPagamentoDTO) throws BusinessException {
+		log.debug("inizio metodo eseguiRicarica, dto={}", richiestaPagamentoDTO);
+		try {
+			// 1. Validazione Sintattica (Fuori da sessione/DB)
+			List<String> errori = new ArrayList<>();
+			if (PagamentoValidation.validaSintatticaRicarica(richiestaPagamentoDTO, errori).size() > 0) {
+				throw new BusinessException(TipoErrore.VALIDAZIONE, String.join("; ", errori));
+			} else {
+				// PROLOGO comune: authn (403) + carico il conto mittente (404) + authz sulla
+				// PROPRIETA' del conto (403), nell'ordine di sicurezza non negoziabile.
+				Conto contoMittente = identificaEAutorizzaSulConto(richiestaPagamentoDTO, errori);
+				// TRANSAZIONE: begin() avvolge SOLO la scrittura
+				begin();
+				Double importo = richiestaPagamentoDTO.getImporto();
+				Movimento movimentoUscita = eseguiPartePagamento(contoMittente.getId(),
+						TipoTransazioneCostanti.RICARICA, importo, richiestaPagamentoDTO.getCausale());
+				commit();
+				return MovimentoConverter.convertiMovimentoInResponse(movimentoUscita);
+			}
+		} catch (ValidazioneException eccezione) {
+			log.error("errore tecnico nella validazione di eseguiRicarica, eseguo rollback", eccezione);
+			rollbackSeAttiva("eseguiRicarica");
+			throw eccezione;
+		} catch (BusinessException eccezione) {
+			log.error("errore di business in eseguiRicarica, eseguo rollback", eccezione);
+			rollbackSeAttiva("eseguiRicarica");
+			throw eccezione;
+		} catch (Exception eccezione) {
+			log.error("errore inatteso in eseguiRicarica, eseguo rollback", eccezione);
+			rollbackSeAttiva("eseguiRicarica");
+			throw new BusinessException("Errore durante l'operazione eseguiRicarica", eccezione);
+		} finally {
+			chiudiInSicurezza();
+			log.debug("uscita dal metodo eseguiRicarica");
 		}
 	}
 
@@ -350,10 +377,62 @@ public class CommonController extends SqlSessionHandler implements ICommonContro
 		switch (tipo) {
 		case TipoPagamentoCostanti.BONIFICO:
 			return eseguiBonifico(richiestaPagamentoDTO);
+		case TipoPagamentoCostanti.RICARICA:
+			return eseguiRicarica(richiestaPagamentoDTO);
 		// TODO: altri case
 		default:
 			throw new BusinessException(TipoErrore.NON_IMPLEMENTATO, "tipo pagamento non ancora disponibile: " + tipo);
 		}
+	}
+
+	/**
+	 * GUARDIA di autorizzazione: se la lista di errori accumulata da una verifica
+	 * di {@link AutorizzazioneValidator} NON e' vuota, la richiesta e' respinta con
+	 * 403 (ACCESSO_NEGATO), unendo gli errori nel messaggio. Estratta perche' era
+	 * la STESSA coda ripetuta in ogni check di autorizzazione della testa
+	 * (identita', proprieta' del conto, ruolo operatore): le *Validation accumulano
+	 * e ritornano la lista, e' il controller a decidere se lanciare - questa
+	 * guardia e' quel "decidere", in un posto solo.
+	 *
+	 * Vale SOLO per il 403: gli altri esiti (400 VALIDAZIONE, 409
+	 * VIOLAZIONE_VINCOLO) restano espliciti al loro punto, perche' cambiano tipo
+	 * d'errore e messaggio.
+	 */
+	private void respingiSeNonAutorizzato(List<String> errori) throws BusinessException {
+		if (errori.size() > 0) {
+			throw new BusinessException(TipoErrore.ACCESSO_NEGATO, String.join("; ", errori));
+		}
+	}
+
+	/**
+	 * PROLOGO comune ai branch di {@link #eseguiPagamento} sul lato ADDEBITO:
+	 * identifica il chiamante (AUTENTICAZIONE, 403), carica il conto da addebitare
+	 * (404) e verifica che il chiamante possa operarci sopra (AUTORIZZAZIONE sulla
+	 * proprieta', 403). Tre passi che erano IDENTICI in {@link #eseguiBonifico} e
+	 * {@link #eseguiRicarica}, estratti qui come gia' fatto per
+	 * {@link #validazioniSostanziali}. Ritorna il conto mittente GIA' letto, cosi'
+	 * il branch non lo rilegge.
+	 *
+	 * ORDINE di sicurezza, non negoziabile: authn PRIMA di toccare il DB dei conti
+	 * (a un ignoto non si rivela via 404 se un conto esiste), authz PRIMA di
+	 * rivelare stato/saldo (un non-titolare non scopre nulla di un conto non suo).
+	 * Va quindi chiamato DOPO la validazione sintattica e PRIMA di leggere
+	 * qualunque altro conto (es. il destinatario del bonifico).
+	 */
+	private Conto identificaEAutorizzaSulConto(PagamentoRequestDTO pagamentoDto, List<String> errori)
+			throws BusinessException {
+		// cerco chiamante a db. se non esiste 404 che si propaga sopra
+		Utente utenteDaVerificare = new UtenteController().findByEmail(getSqlSession(),
+				pagamentoDto.getEmailChiamante().trim());
+		// primo step di verifica sul chiamante: se non è valorizzato, se è disattivato
+		// o se il suo ruolo non è leggibile mi blocco PRIMA di caricare il conto da db.
+		respingiSeNonAutorizzato(AutorizzazioneValidator.verificaChiamanteAttivo(utenteDaVerificare, errori));
+		Conto contoMittente = contoController.caricaPerId(getSqlSession(), pagamentoDto.getIdConto());
+		// secondo step di verifica sul chimante. è operatore oppure titolare del conto?
+		// OK, altrimenti respinto
+		respingiSeNonAutorizzato(AutorizzazioneValidator.verificaTitolareOOperatore(utenteDaVerificare,
+				contoMittente.getUtente().getId(), errori));
+		return contoMittente;
 	}
 
 	private Movimento eseguiPartePagamento(Integer idConto, String descrizioneTipo, Double importo, String causale)
@@ -368,45 +447,6 @@ public class CommonController extends SqlSessionHandler implements ICommonContro
 		Movimento movimento = movimentoController.registra(getSqlSession(), richiestaMovimentoDTO);
 		contoController.applicaMovimentoAlSaldo(getSqlSession(), movimento);
 		return movimento;
-	}
-
-	/**
-	 * ORCHESTRAZIONE cross-controller: la testa carica l'aggregato (tentacolo
-	 * Movimento), fa STORNARE l'effetto sul saldo (tentacolo Conto) e poi elimina
-	 * la riga del movimento, sulla STESSA sessione. Un solo commit -> atomico.
-	 * Storno sotto zero -> 409 -> rollback, niente eliminazione.
-	 *
-	 * Conto DISATTIVATO -> 409: la guardia e' dentro stornaMovimentoDalSaldo,
-	 * perche' lo storno e' a tutti gli effetti una scrittura sul saldo e un conto
-	 * chiuso non si muove nemmeno per correggere. Per stornare un movimento di un
-	 * conto disattivato lo si riattiva prima.
-	 */
-	public void eliminaMovimento(Integer id, String emailChiamante) throws BusinessException {
-		log.debug("inizio metodo eliminaMovimento, id={}", id);
-		try {
-			// operazione riservata all'operatore: autenticazione + ruolo ADMIN, PRIMA di begin()
-			List<String> erroriAutorizzazione = new ArrayList<>();
-			Utente utenteDaVerificare = new UtenteController().findByEmail(getSqlSession(), emailChiamante.trim());
-			if (AutorizzazioneValidator.verificaOperatore(utenteDaVerificare, erroriAutorizzazione).size() > 0) {
-				throw new BusinessException(TipoErrore.ACCESSO_NEGATO, String.join("; ", erroriAutorizzazione));
-			}
-			begin();
-			Movimento movimento = movimentoController.caricaPerStorno(getSqlSession(), id);
-			contoController.stornaMovimentoDalSaldo(getSqlSession(), movimento);
-			movimentoController.rimuovi(getSqlSession(), id);
-			commit();
-		} catch (BusinessException eccezione) {
-			log.error("errore di business in eliminaMovimento, eseguo rollback", eccezione);
-			rollbackSeAttiva("eliminaMovimento");
-			throw eccezione;
-		} catch (Exception eccezione) {
-			log.error("errore inatteso in eliminaMovimento, eseguo rollback", eccezione);
-			rollbackSeAttiva("eliminaMovimento");
-			throw new BusinessException("Errore durante l'operazione eliminaMovimento", eccezione);
-		} finally {
-			chiudiInSicurezza();
-			log.debug("uscita dal metodo eliminaMovimento");
-		}
 	}
 
 	// ═════════════════════════════════════════ DASHBOARD
@@ -449,9 +489,8 @@ public class CommonController extends SqlSessionHandler implements ICommonContro
 			// quale meta' della dashboard comporre: nessuna vista servita "a indovinare"
 			List<String> erroriAutorizzazione = new ArrayList<>();
 			Utente utenteDaVerificare = new UtenteController().findByEmail(getSqlSession(), emailChiamante.trim());
-			if (AutorizzazioneValidator.verificaRuoloEAttivazione(utenteDaVerificare, erroriAutorizzazione).size() > 0) {
-				throw new BusinessException(TipoErrore.ACCESSO_NEGATO, String.join("; ", erroriAutorizzazione));
-			}
+			respingiSeNonAutorizzato(
+					AutorizzazioneValidator.verificaChiamanteAttivo(utenteDaVerificare, erroriAutorizzazione));
 			// autorizzato il chiamante, preparo per frontend dashboard operatore o utente
 			DashboardResponseDTO dashboard = AutorizzazioneValidator.isOperatore(utenteDaVerificare)
 					? componiPerOperatore(offset, limite)
@@ -496,6 +535,75 @@ public class CommonController extends SqlSessionHandler implements ICommonContro
 		dashboard.setConti(contiVisibiliAlCliente(chiamante));
 		dashboard.setTipiTransazione(tipiTransazioneInResponse());
 		return dashboard;
+	}
+
+	public PagamentoCartaResponseDTO eseguiPagamentoCarta(PagamentoCartaRequestDTO richiestaPagamentoCartaDTO)
+			throws BusinessException {
+		log.debug("inizio metodo eseguiPagamentoCarta");
+		try {
+			List<String> errori = new ArrayList<>();
+			// validazioni sintattica e sostanziale. Ritorno carta validata
+			// per evitare rilettura a db.
+			Carta cartaValidata = validazioniPagamentoCarta(richiestaPagamentoCartaDTO, errori);
+			// lettura del conto tramite id Carta validata
+			Conto contoDaAddebitare = contoController.caricaPerCarta(getSqlSession(), cartaValidata.getId())
+					.orElseThrow(() -> new BusinessException(TipoErrore.VIOLAZIONE_VINCOLO,
+							"nessun conto associato alla carta"));
+			// causale opzionale: se assente la crea il server
+			String causale = impostaCausaleOppureDefault(richiestaPagamentoCartaDTO.getCausale());
+			// TRANSAZIONE: begin() avvolge SOLO la scrittura. eseguiPartePagamento
+			// registra il movimento PAGAMENTO e applica il saldo; conto disattivato e
+			// fondi insufficienti (409) li guarda applicaMovimentoAlSaldo, che qui fa
+			// rollback. Nessuna duplicazione della regola.
+			begin();
+			Movimento movimento = eseguiPartePagamento(contoDaAddebitare.getId(), TipoTransazioneCostanti.PAGAMENTO,
+					richiestaPagamentoCartaDTO.getImporto(), causale);
+			commit();
+			PagamentoCartaResponseDTO risposta = new PagamentoCartaResponseDTO();
+			risposta.setIdTransazione(movimento.getId());
+			risposta.setDataMovimento(movimento.getDataMovimento());
+			risposta.setImporto(movimento.getImporto());
+			return risposta;
+		} catch (BusinessException eccezione) {
+			log.error("errore di business in eseguiPagamentoCarta, eseguo rollback", eccezione);
+			rollbackSeAttiva("eseguiPagamentoCarta");
+			throw eccezione;
+		} catch (Exception eccezione) {
+			log.error("errore inatteso in eseguiPagamentoCarta, eseguo rollback", eccezione);
+			rollbackSeAttiva("eseguiPagamentoCarta");
+			throw new BusinessException("Errore durante l'operazione eseguiPagamentoCarta", eccezione);
+		} finally {
+			chiudiInSicurezza();
+			log.debug("uscita dal metodo eseguiPagamentoCarta");
+		}
+	}
+
+	private Carta validazioniPagamentoCarta(PagamentoCartaRequestDTO richiestaPagamentoCartaDTO, List<String> errori)
+			throws BusinessException {
+		// 1) SINTATTICA (400, accumula): presenza + regex + importo>0. PRIMA di tutto,
+		// anche perche' il lookup sotto fa .trim() sui campi.
+		if (CartaValidation.validaSintattica(richiestaPagamentoCartaDTO, errori).size() > 0) {
+			throw new BusinessException(TipoErrore.VALIDAZIONE, String.join("; ", errori));
+		}
+		// 2) VERIFICA CARTA - esito OPACO: carta inesistente e credenziali errate danno
+		// lo STESSO messaggio, per non fare da oracolo a chi indovina.
+		Carta cartaDaValidare = new CartaRepository()
+				.findByNumeroCarta(getSqlSession(), richiestaPagamentoCartaDTO.getNumeroCarta().trim())
+				.orElseThrow(() -> new BusinessException(TipoErrore.VALIDAZIONE, CARTA_NON_VALIDA));
+		if (!CartaValidation.controlloCredenzialiValide(richiestaPagamentoCartaDTO, cartaDaValidare)) {
+			throw new BusinessException(TipoErrore.VALIDAZIONE, CARTA_NON_VALIDA);
+		}
+		return cartaDaValidare;
+	}
+
+	/**
+	 * Causale del pagamento con carta: quella inviata dal client se valorizzata,
+	 * altrimenti un default sintetizzato dal server (la causale e' opzionale nel
+	 * DTO).
+	 */
+	private String impostaCausaleOppureDefault(String causaleRichiesta) {
+		return null == causaleRichiesta || causaleRichiesta.trim().isEmpty() ? "Pagamento con carta"
+				: causaleRichiesta.trim();
 	}
 
 	/**

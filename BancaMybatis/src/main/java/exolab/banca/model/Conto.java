@@ -14,9 +14,10 @@ import java.util.Objects;
  *   <li>ID_CARTA (NULLABLE, UNIQUE) -> {@link Carta} carta: opzionale, 1-a-1.</li>
  * </ul>
  *
- * Colonne: ID -> id, IBAN (NOT NULL UNIQUE) -> iban, INTESTATARIO (NOT NULL) ->
- * intestatario, SALDO (NUMBER(15,2), DEFAULT 0, CHECK >= 0) -> saldo (Double),
- * DATA_ULTIMO_AGGIORNAMENTO (TIMESTAMP, NOT NULL) -> dataUltimoAggiornamento.
+ * Colonne: ID -> id, IBAN (NOT NULL UNIQUE) -> iban, SALDO (NUMBER(15,2), DEFAULT 0,
+ * CHECK >= 0) -> saldo (Double), DATA_ULTIMO_AGGIORNAMENTO (TIMESTAMP, NOT NULL) ->
+ * dataUltimoAggiornamento. Il titolare NON e' un campo di CONTO: e' l'Utente associato
+ * (ID_UTENTE), da cui si ricava nome/cognome.
  * Il SALDO lo gestisce il server: DEFAULT 0 alla create, non modificabile via
  * update del conto (cambia con i Movimenti). La dataUltimoAggiornamento la valorizza
  * il server (LocalDateTime.now()) a ogni scrittura del conto, saldo incluso: segna
@@ -26,7 +27,6 @@ public class Conto {
 
 	private Integer id;
 	private String iban;
-	private String intestatario;
 	private Double saldo;
 	// timestamp dell'ultima attivita' sul conto (create/update/variazione saldo): lo valorizza il server
 	private LocalDateTime dataUltimoAggiornamento;
@@ -41,9 +41,8 @@ public class Conto {
 	public Conto() {
 	}
 
-	public Conto(String iban, String intestatario, Carta carta, Utente utente) {
+	public Conto(String iban, Carta carta, Utente utente) {
 		this.iban = iban;
-		this.intestatario = intestatario;
 		this.carta = carta;
 		this.utente = utente;
 	}
@@ -64,13 +63,7 @@ public class Conto {
 		this.iban = iban;
 	}
 
-	public String getIntestatario() {
-		return intestatario;
-	}
-
-	public void setIntestatario(String intestatario) {
-		this.intestatario = intestatario;
-	}
+	
 
 	public Double getSaldo() {
 		return saldo;
@@ -114,9 +107,8 @@ public class Conto {
 
 	@Override
 	public String toString() {
-		return "Conto [id=" + id + ", iban=" + iban + ", intestatario=" + intestatario + ", saldo=" + saldo
-				+ ", dataUltimoAggiornamento=" + dataUltimoAggiornamento + ", carta=" + carta + ", utente=" + utente
-				+ ", stato=" + stato + "]";
+		return "Conto [id=" + id + ", iban=" + iban + ", saldo=" + saldo + ", dataUltimoAggiornamento="
+				+ dataUltimoAggiornamento + ", carta=" + carta + ", utente=" + utente + ", stato=" + stato + "]";
 	}
 
 	// identita' per id (come le entity di Libreria): stabile e senza rischio di

@@ -1,0 +1,48 @@
+# =============================================================================
+# Orchestrazione della Banca: DB Oracle + backend WildFly.
+# I colleghi lanciano tutto con:   docker compose up --build
+# L'API risponde su: http://localhost:8080/banca/api/...
+# =============================================================================
+
+services:
+  # ---- Database Oracle -------------------------------------------------------
+  oracle:
+    image: gvenzl/oracle-free:23-slim
+    # Oracle usa /dev/shm per la memoria condivisa: il default Docker (64 MB) fa
+    # fallire il Cluster Synchronization Service (ORA-29701, exit 88). Gliene do 2 GB.
+    shm_size: "2gb"
+    environment:
+      # password degli utenti amministrativi (SYS/SYSTEM)
+      ORACLE_PASSWORD: oracle
+      # utente applicativo creato all'avvio: e' quello con cui gira il datasource
+      # e sotto il cui schema girano gli script di init (tabelle + seed).
+      APP_USER: banca
+      APP_USER_PASSWORD: banca
+    ports:
+      # host 1522 -> container 1521: la 1521 dell'host e' gia' occupata (probabile
+      # Oracle locale del tirocinio). Da SQL Developer connettiti a localhost:1522.
+      # WildFly NON usa questa mappatura: raggiunge "oracle:1521" sulla rete interna.
+      - "1522:1521"
+    volumes:
+      # gli script in questa cartella vengono eseguiti IN ORDINE ALFABETICO al
+      # PRIMO avvio (DB vuoto): 01_schema -> 02_seed -> 03_seed_tipi_pagamento
+      - ./db:/container-entrypoint-initdb.d
+    healthcheck:
+      # gvenzl fornisce healthcheck.sh: "healthy" solo quando il DB accetta connessioni
+      test: ["CMD", "healthcheck.sh"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
+  # ---- Backend WildFly + BancaEAR -------------------------------------------
+  banca:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    depends_on:
+      oracle:
+        # NON parte finche' Oracle non e' "healthy": senza, WildFly proverebbe a
+        # connettersi a un DB ancora in avvio e il datasource fallirebbe.
+        condition: service_healthy
+    ports:
+      - "8080:8080"          # l'API che i colleghi chiamano

@@ -42,6 +42,9 @@ public interface ContoMapper {
 	/** Lookup per IBAN (serve al bonifico: il destinatario si indica per IBAN). */
 	Conto findByIban(String iban);
 
+	/** Lookup per ID_CARTA (serve al pagamento con carta: dalla carta al conto da addebitare). */
+	Conto findByIdCarta(Integer idCarta);
+
 	List<Conto> findAll();
 
 	/**

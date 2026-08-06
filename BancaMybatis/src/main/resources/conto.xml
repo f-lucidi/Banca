@@ -8,34 +8,29 @@
 
 	<!-- SALDO NON si scrive: alla create lo mette il DB (colonna DEFAULT 0) e non e'
 	     modificabile via update del conto (cambia con i Movimenti). ID_CARTA e'
-	     NULLABLE: #{carta.id,jdbcType=INTEGER} vale null quando non c'e' carta (il converter crea
-	     sempre lo scheletro). ID_UTENTE (titolare) e' obbligatorio. -->
+	     NULLABLE. ID_UTENTE (titolare) e' obbligatorio. -->
 	<insert id="insert" parameterType="exolab.banca.model.Conto" useGeneratedKeys="true" keyProperty="id" keyColumn="ID">
-		INSERT INTO conto (IBAN, INTESTATARIO, ID_CARTA, ID_UTENTE, DATA_ULTIMO_AGGIORNAMENTO)
+		INSERT INTO conto (IBAN, ID_CARTA, ID_UTENTE, DATA_ULTIMO_AGGIORNAMENTO)
 		VALUES(
 			#{iban},
-			#{intestatario},
 			#{carta.id,jdbcType=INTEGER},
 			#{utente.id},
 			#{dataUltimoAggiornamento}
 		)
 	</insert>
 
-	<!-- SALDO volutamente escluso dall'update (come la PASSWORD di utente). La
+	<!-- SALDO volutamente escluso dall'update. La
 	     DATA_ULTIMO_AGGIORNAMENTO invece si riscrive: ogni update e' un'attivita' sul conto. -->
 	<update id="update" parameterType="exolab.banca.model.Conto">
 		UPDATE conto SET
 			IBAN=#{iban},
-			INTESTATARIO=#{intestatario},
 			ID_CARTA=#{carta.id,jdbcType=INTEGER},
 			ID_UTENTE=#{utente.id},
 			DATA_ULTIMO_AGGIORNAMENTO=#{dataUltimoAggiornamento}
 		WHERE ID=#{id}
 	</update>
 
-	<!-- Aggiorna il SOLO saldo: unico punto in cui SALDO viene scritto (insert/update
-	     del conto la escludono). Lo usano i Movimenti per applicare/stornare il delta.
-	     Anche una variazione di saldo e' un'attivita': aggiorna DATA_ULTIMO_AGGIORNAMENTO. -->
+	<!-- Aggiorna il SOLO saldo -->
 	<update id="aggiornaSaldo" parameterType="exolab.banca.model.Conto">
 		UPDATE conto SET
 			SALDO=#{saldo},
@@ -43,31 +38,25 @@
 		WHERE ID=#{id}
 	</update>
 
-	<!-- Aggiorna il SOLO stato del conto: unico punto in cui ID_STATO viene scritto
-	     (insert/update del conto lo escludono, come il SALDO). Lo usa eliminaConto. -->
+	<!-- Aggiorna il SOLO stato del conto -->
 	<update id="aggiornaStato">
 		UPDATE conto SET
 			ID_STATO=#{idStato}
 		WHERE ID=#{id}
 	</update>
 
-	<!-- Aggiorna lo stato di TUTTI i conti di un utente, in un colpo solo: serve alla
-	     CASCATA di disattivaUtente/riattivaUtente. Un solo UPDATE invece di N: gira
-	     sulla sessione della testa, quindi dentro la stessa transazione dell'utente. -->
+	<!-- Aggiorna lo stato di TUTTI i conti di un utente -->
 	<update id="aggiornaStatoPerUtente">
 		UPDATE conto SET
 			ID_STATO=#{idStato}
 		WHERE ID_UTENTE=#{idUtente}
 	</update>
 
-	<!-- JOIN conto -> utente -> ruolo (association ANNIDATA) e conto -> carta.
-	     Alias di tabella SENZA 'AS' (Oracle). Password/pin/cvv NON selezionati
-	     (dati sensibili, e comunque non esposti nella response). -->
+	<!-- SELECT findById -->
 	<select id="findById" resultMap="contoMap" parameterType="Integer">
 		SELECT
 			c.ID AS conto_ID,
 			c.IBAN AS conto_IBAN,
-			c.INTESTATARIO AS conto_INTESTATARIO,
 			c.SALDO AS conto_SALDO,
 			c.DATA_ULTIMO_AGGIORNAMENTO AS conto_DATA_ULTIMO_AGGIORNAMENTO,
 
@@ -99,13 +88,11 @@
 		WHERE c.ID = #{id}
 	</select>
 
-	<!-- Lookup per IBAN: serve al BONIFICO, dove il destinatario e' indicato per IBAN e
-	     non per id (il cliente non conosce gli id altrui). Stessa join di findById. -->
+	<!-- SELECT findByIban -->
 	<select id="findByIban" resultMap="contoMap" parameterType="String">
 		SELECT
 			c.ID AS conto_ID,
 			c.IBAN AS conto_IBAN,
-			c.INTESTATARIO AS conto_INTESTATARIO,
 			c.SALDO AS conto_SALDO,
 			c.DATA_ULTIMO_AGGIORNAMENTO AS conto_DATA_ULTIMO_AGGIORNAMENTO,
 
@@ -137,11 +124,48 @@
 		WHERE c.IBAN = #{iban}
 	</select>
 
+	<!-- SELECT findByIdCarta: dal pagamento con carta si risale al conto da addebitare.
+	     ID_CARTA e' UNIQUE -> al piu' un conto. -->
+	<select id="findByIdCarta" resultMap="contoMap" parameterType="Integer">
+		SELECT
+			c.ID AS conto_ID,
+			c.IBAN AS conto_IBAN,
+			c.SALDO AS conto_SALDO,
+			c.DATA_ULTIMO_AGGIORNAMENTO AS conto_DATA_ULTIMO_AGGIORNAMENTO,
+
+			u.ID AS utente_ID,
+			u.NOME AS utente_NOME,
+			u.COGNOME AS utente_COGNOME,
+			u.EMAIL AS utente_EMAIL,
+			u.CF AS utente_CF,
+
+			r.ID AS ruolo_ID,
+			r.DESCRIZIONE AS ruolo_DESCRIZIONE,
+
+			ca.ID AS carta_ID,
+			ca.NUMERO_CARTA AS carta_NUMERO_CARTA,
+			ca.DATA_SCADENZA AS carta_DATA_SCADENZA,
+
+			s.ID AS stato_ID,
+			s.DESCRIZIONE_STATO AS stato_DESCRIZIONE_STATO,
+
+			su.ID AS utente_stato_ID,
+			su.DESCRIZIONE_STATO AS utente_stato_DESCRIZIONE_STATO
+
+		FROM conto c
+			JOIN utente u ON c.ID_UTENTE = u.ID
+			LEFT JOIN ruolo r ON u.ID_RUOLO = r.ID
+			LEFT JOIN carta ca ON c.ID_CARTA = ca.ID
+			LEFT JOIN stato s ON c.ID_STATO = s.ID
+			LEFT JOIN stato su ON u.ID_STATO = su.ID
+		WHERE c.ID_CARTA = #{idCarta}
+	</select>
+
+	<!-- SELECT findAll -->
 	<select id="findAll" resultMap="contoMap">
 		SELECT
 			c.ID AS conto_ID,
 			c.IBAN AS conto_IBAN,
-			c.INTESTATARIO AS conto_INTESTATARIO,
 			c.SALDO AS conto_SALDO,
 			c.DATA_ULTIMO_AGGIORNAMENTO AS conto_DATA_ULTIMO_AGGIORNAMENTO,
 
@@ -172,20 +196,11 @@
 			LEFT JOIN stato su ON u.ID_STATO = su.ID
 	</select>
 
-	<!-- I conti di UN utente. Stessa join di findAll, con il filtro sul titolare.
-
-	     Esiste per la dashboard dell'operatore: al mount i conti non si caricano - di
-	     ogni utente basta il conteggio - e questi si chiedono solo quando l'operatore
-	     apre davvero la riga. Filtrare in Java il risultato di findAll avrebbe caricato
-	     tutti i conti della banca per mostrarne tre, cioe' esattamente il problema che
-	     la dashboard risolve.
-
-	     NON filtra per stato: all'operatore i conti chiusi si mostrano, smorzati. -->
+	<!-- SELECT findByUtente -->
 	<select id="findByUtente" resultMap="contoMap" parameterType="Integer">
 		SELECT
 			c.ID AS conto_ID,
 			c.IBAN AS conto_IBAN,
-			c.INTESTATARIO AS conto_INTESTATARIO,
 			c.SALDO AS conto_SALDO,
 			c.DATA_ULTIMO_AGGIORNAMENTO AS conto_DATA_ULTIMO_AGGIORNAMENTO,
 
@@ -217,13 +232,11 @@
 		WHERE c.ID_UTENTE = #{idUtente}
 	</select>
 
-	<!-- <id> (non <result>) sugli id delle association: cosi' MyBatis, quando
-	     carta_ID e' null (LEFT JOIN senza match), lascia l'association carta a null
-	     invece di creare una Carta vuota. utente e' sempre presente (JOIN). -->
+	<!-- RESULT MAP -->
 	<resultMap id="contoMap" type="exolab.banca.model.Conto">
 		<id property="id" column="conto_ID" />
 		<result property="iban" column="conto_IBAN" />
-		<result property="intestatario" column="conto_INTESTATARIO" />
+		<!-- Rimosso conto_INTESTATARIO da qui -->
 		<result property="saldo" column="conto_SALDO" />
 		<result property="dataUltimoAggiornamento" column="conto_DATA_ULTIMO_AGGIORNAMENTO" />
 
@@ -242,9 +255,6 @@
 				<id property="id" column="ruolo_ID" />
 				<result property="descrizione" column="ruolo_DESCRIZIONE" />
 			</association>
-			<!-- alias distinti (utente_stato_*): la stessa tabella STATO e' joinata due
-			     volte, una per il conto e una per il titolare. Senza alias diversi i due
-			     stati si sovrascriverebbero a vicenda nel resultMap. -->
 			<association property="stato" javaType="exolab.banca.model.Stato">
 				<id property="id" column="utente_stato_ID" />
 				<result property="descrizioneStato" column="utente_stato_DESCRIZIONE_STATO" />

@@ -96,7 +96,7 @@ public class AutorizzazioneValidator {
 	 * @return
 	 * @throws BusinessException
 	 */
-	public static List<String> verificaRuoloEAttivazione(Utente utenteDaVerificare, List<String> errori) throws ValidazioneException {
+	public static List<String> verificaChiamanteAttivo(Utente utenteDaVerificare, List<String> errori) throws ValidazioneException {
 		try {
 			log.debug("identifico il chiamante: {}", utenteDaVerificare);
 			// 403 UNIFORME: email assente, sconosciuta, utente disattivato o ruolo non
@@ -146,7 +146,7 @@ public class AutorizzazioneValidator {
 	 * {@code contoMittente.getUtente().getId()}), mai da un id che arriva dal
 	 * client: altrimenti basterebbe dichiararsi proprietari di se' per passare.
 	 */
-	public static List<String> verificaAutorizzazioneRuolo(Utente chiamante, Integer idProprietario,
+	public static List<String> verificaTitolareOOperatore(Utente chiamante, Integer idProprietario,
 			List<String> errori) throws ValidazioneException {
 		try {
 			boolean consentito = chiamante.getRuolo().getDescrizione().equalsIgnoreCase(RuoloCostanti.ADMIN)
@@ -176,12 +176,12 @@ public class AutorizzazioneValidator {
 
 	/**
 	 * VERIFICA (respinta): l'operazione e' riservata all'operatore. Prima passa da
-	 * {@link #verificaRuoloEAttivazione} (utente valido, attivo, ruolo leggibile),
+	 * {@link #verificaChiamanteAttivo} (utente valido, attivo, ruolo leggibile),
 	 * poi controlla che sia ADMIN. Accumula in lista, decide il controller (403).
 	 */
 	public static List<String> verificaOperatore(Utente utenteDaVerificare, List<String> errori)
 			throws ValidazioneException {
-		if (verificaRuoloEAttivazione(utenteDaVerificare, errori).size() > 0) {
+		if (verificaChiamanteAttivo(utenteDaVerificare, errori).size() > 0) {
 			return errori; // null / disattivato / ruolo non leggibile: gia' respinto
 		}
 		if (!isOperatore(utenteDaVerificare)) {

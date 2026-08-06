@@ -18,17 +18,6 @@
 
 	</select>
 
-	<select id="findAll" resultMap="ruoloMap" >
-
-		SELECT
-
-			r.ID AS ruolo_ID,
-			r.DESCRIZIONE AS ruolo_DESCRIZIONE
-
-			FROM ruolo r
-
-	</select>
-
 <!-- 	"id" è il nome di questo mapping (se ne possono avere più di uno), "type" è l'oggetto che restituirà questo mapping -->
 <!-- 	"property" è il nome della proprietà nella classe java, column è il nome della colonna o dell'ALIAS scritto nella query -->
 	<resultMap id ="ruoloMap" type="exolab.banca.model.Ruolo">

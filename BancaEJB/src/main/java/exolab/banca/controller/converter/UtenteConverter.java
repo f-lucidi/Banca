@@ -53,6 +53,10 @@ public class UtenteConverter {
 		// mapper). Puo' essere null finche' la colonna e' nullable e la validazione la lascia
 		// facoltativa
 		utenteEntity.setDataNascita(richiestaUtenteDTO.getDataNascita());
+		// anagrafica di contatto: la scrivono sia insert sia update (editabile)
+		utenteEntity.setNumeroTelefono(richiestaUtenteDTO.getNumeroTelefono());
+		utenteEntity.setIndirizzoResidenza(richiestaUtenteDTO.getIndirizzoResidenza());
+		utenteEntity.setProfessione(richiestaUtenteDTO.getProfessione());
 		// password copiata dal DTO all'entity (in chiaro, solo a scopo didattico)
 		utenteEntity.setPassword(richiestaUtenteDTO.getPassword());
 
@@ -87,6 +91,10 @@ public class UtenteConverter {
 		// data di nascita: null per i vecchi utenti (colonna aggiunta dopo), e va bene -
 		// il frontend gestisce l'assenza. Le select la leggono (utente.xml, dashboard.xml)
 		utenteResponseDTO.setDataNascita(utenteEntity.getDataNascita());
+		// anagrafica di contatto: esposta in risposta (non e' sensibile come la password)
+		utenteResponseDTO.setNumeroTelefono(utenteEntity.getNumeroTelefono());
+		utenteResponseDTO.setIndirizzoResidenza(utenteEntity.getIndirizzoResidenza());
+		utenteResponseDTO.setProfessione(utenteEntity.getProfessione());
 		// password NON copiata nella response (dato sensibile), come Libreria
 
 		// valore DERIVATO, non una colonna: copiato senza controlli perche' null e' il

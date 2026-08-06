@@ -16,7 +16,7 @@ import exolab.banca.utility.dto.ChiamanteRequestDTO;
 import exolab.banca.utility.dto.MovimentoRequestDTO;
 import exolab.banca.utility.dto.MovimentoResponseDTO;
 import exolab.banca.utility.dto.PagamentoRequestDTO;
-import exolab.banca.utility.dto.ResponseDTO;
+import javax.ws.rs.core.Response;
 import exolab.banca.utility.errors.BusinessException;
 
 /**
@@ -40,7 +40,7 @@ public class MovimentoApiImpl implements MovimentoApi {
 	private IMovimentoController movimentoController;
 
 	@Override
-	public ResponseDTO getAllMovimenti(ChiamanteRequestDTO richiestaChiamanteDTO) {
+	public Response getAllMovimenti(ChiamanteRequestDTO richiestaChiamanteDTO) {
 		String emailChiamante = richiestaChiamanteDTO.getEmailChiamante();
 		log.debug("inizio metodo getAllMovimenti in MovimentoApiImpl, emailChiamante={}", emailChiamante);
 		try {
@@ -54,7 +54,7 @@ public class MovimentoApiImpl implements MovimentoApi {
 	}
 
 	@Override
-	public ResponseDTO getMovimentoById(MovimentoRequestDTO richiestaMovimentoDTO) {
+	public Response getMovimentoById(MovimentoRequestDTO richiestaMovimentoDTO) {
 		log.debug("inizio metodo getMovimentoById in MovimentoApiImpl, id={}", richiestaMovimentoDTO.getId());
 		try {
 			MovimentoResponseDTO movimentoTrovato = movimentoController
@@ -68,7 +68,7 @@ public class MovimentoApiImpl implements MovimentoApi {
 	}
 
 	@Override
-	public ResponseDTO createMovimento(MovimentoRequestDTO richiestaMovimentoDTO) {
+	public Response createMovimento(MovimentoRequestDTO richiestaMovimentoDTO) {
 		log.debug("inizio metodo createMovimento in MovimentoApiImpl");
 		try {
 			MovimentoResponseDTO movimentoInserito = commonController.creaMovimento(richiestaMovimentoDTO);
@@ -82,7 +82,7 @@ public class MovimentoApiImpl implements MovimentoApi {
 	}
 
 	@Override
-	public ResponseDTO createPagamento(PagamentoRequestDTO richiestaPagamentoDTO) {
+	public Response createPagamento(PagamentoRequestDTO richiestaPagamentoDTO) {
 		// ENDPOINT UNICO: il tipo dentro il DTO decide l'operazione, lo smista la testa.
 		// Qui l'adapter e' sottile come sempre: delega e mappa il TipoErrore sullo status
 		// (i tipi non ancora implementati arrivano come NON_IMPLEMENTATO -> 501).
@@ -97,16 +97,4 @@ public class MovimentoApiImpl implements MovimentoApi {
 		}
 	}
 
-	@Override
-	public ResponseDTO deleteMovimento(MovimentoRequestDTO richiestaMovimentoDTO) {
-		log.debug("inizio metodo deleteMovimento in MovimentoApiImpl, id={}", richiestaMovimentoDTO.getId());
-		try {
-			commonController.eliminaMovimento(richiestaMovimentoDTO.getId(), richiestaMovimentoDTO.getEmailChiamante());
-			return CostruttoreRisposta.buildRisposta("Movimento eliminato correttamente", HttpURLConnection.HTTP_OK);
-		} catch (BusinessException eccezione) {
-			return CostruttoreRisposta.buildRisposta(eccezione.getMessage(), eccezione.getTipo().getStatusCode());
-		} catch (Exception eccezione) {
-			return CostruttoreRisposta.buildRisposta("errore lato server", HttpURLConnection.HTTP_INTERNAL_ERROR);
-		}
-	}
 }

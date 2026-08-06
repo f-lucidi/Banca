@@ -1,6 +1,7 @@
 package exolab.banca.controller.interfaces;
 
 import java.util.List;
+import java.util.Optional;
 
 import javax.ejb.Local;
 
@@ -17,15 +18,13 @@ import exolab.banca.utility.errors.BusinessException;
  * del tentacolo, AUTONOMI e INTERNI insieme (vedi il javadoc dell'implementazione per
  * la differenza).
  *
- * La iniettano sia {@code ContoApiImpl} (solo gli AUTONOMI: getAllConti, creaConto,
- * aggiornaConto, disattivaConto) sia {@link exolab.banca.controller.CommonController} (solo gli INTERNI:
- * caricaPerId, caricaPerIban, applicaMovimentoAlSaldo, stornaMovimentoDalSaldo,
+ * La iniettano sia {@code ContoApiImpl} (solo gli AUTONOMI: creaConto,
+ * aggiornaConto, disattivaConto, getContiByUtente) sia {@link exolab.banca.controller.CommonController}
+ * (solo gli INTERNI: caricaPerId, caricaPerIban, caricaPerCarta, applicaMovimentoAlSaldo,
  * aggiornaStatoPerUtente), ciascuno usando solo la meta' che gli serve.
  */
 @Local
 public interface IContoController {
-
-	List<ContoResponseDTO> getAllConti(String emailChiamante) throws BusinessException;
 
 	List<ContoResponseDTO> getContiByUtente(Integer idUtente, String emailChiamante) throws BusinessException;
 
@@ -41,12 +40,12 @@ public interface IContoController {
 
 	Conto caricaPerIban(SqlSession sessione, String iban) throws BusinessException;
 
+	Optional<Conto> caricaPerCarta(SqlSession sessione, Integer idCarta) throws BusinessException;
+
 	// insert/update/disattiva NON sono qui: sono stati inlinati nelle rispettive teste
 	// (creaConto/aggiornaConto/disattivaConto), che erano i loro unici chiamati.
 
 	void aggiornaStatoPerUtente(SqlSession sessione, Integer idUtente, Integer idStato) throws BusinessException;
 
 	void applicaMovimentoAlSaldo(SqlSession sessione, Movimento movimento) throws BusinessException;
-
-	void stornaMovimentoDalSaldo(SqlSession sessione, Movimento movimento) throws BusinessException;
 }

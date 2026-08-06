@@ -23,8 +23,7 @@ import exolab.banca.utility.errors.ValidazioneException;
 /**
  * Validazione della richiesta di Conto. Schema di Libreria:
  * <ul>
- * <li>{@link #validaConto} - CREATE: campi comuni (iban formato, intestatario,
- * idUtente);</li>
+ * <li>{@link #validaConto} - CREATE: campi comuni (iban formato, idUtente);</li>
  * <li>{@link #validaContoUpdate} - UPDATE: id obbligatorio + campi comuni;</li>
  * <li>{@link #validaSostanziale} - esistenza a DB di utente (obbligatorio) e
  * carta (solo se valorizzata).</li>
@@ -45,7 +44,7 @@ import exolab.banca.utility.errors.ValidazioneException;
  * </ul>
  *
  * Il throw sta SEMPRE in fondo al metodo, sugli errori completi, mai al primo
- * campo sbagliato: chi sbaglia iban e intestatario deve vederseli dire entrambi
+ * campo sbagliato: chi sbaglia iban e idUtente deve vederseli dire entrambi
  * insieme.
  */
 public class ContoValidation {
@@ -93,25 +92,22 @@ public class ContoValidation {
 
 	/**
 	 * Dati identificativi del conto, comuni a CREATE e UPDATE: iban (presenza +
-	 * formato), intestatario, idUtente. ACCUMULA nella lista ricevuta, NON lancia:
-	 * il throw appartiene ai due punti d'ingresso pubblici, che aggiungono ciascuno
-	 * i propri controlli specifici (l'id in update) prima di lanciare una volta
-	 * sola. Chiamato con richiesta gia' verificata non nulla dai due chiamanti.
+	 * formato) e idUtente. ACCUMULA nella lista ricevuta, NON lancia: il throw
+	 * appartiene ai due punti d'ingresso pubblici, che aggiungono ciascuno i propri
+	 * controlli specifici (l'id in update) prima di lanciare una volta sola. Chiamato
+	 * con richiesta gia' verificata non nulla dai due chiamanti.
 	 */
 	private static void validaDatiConto(ContoRequestDTO richiestaContoDTO, List<String> errori) {
 		// VUOTO = ASSENTE sui campi testuali: una form web manda "" per un campo non
 		// compilato, non null, quindi il solo controllo su null lo lascerebbe passare.
-		// L'intestatario vuoto finirebbe all'INSERT, dove Oracle converte la stringa
-		// vuota in NULL e la colonna NOT NULL risponde ORA-01400: un 409 di violazione
-		// vincolo al posto di un 400 che dice quale campo manca.
+		// Un iban vuoto finirebbe all'INSERT, dove Oracle converte la stringa vuota in
+		// NULL e la colonna NOT NULL risponde ORA-01400: un 409 di violazione vincolo al
+		// posto di un 400 che dice quale campo manca.
 		// iban: prima presenza, poi formato
 		if (null == richiestaContoDTO.getIban() || richiestaContoDTO.getIban().trim().isEmpty()) {
 			errori.add("conto: iban non valorizzato");
 		} else if (!IBAN.matcher(richiestaContoDTO.getIban()).matches()) {
 			errori.add("conto: iban in formato non valido");
-		}
-		if (null == richiestaContoDTO.getIntestatario() || richiestaContoDTO.getIntestatario().trim().isEmpty()) {
-			errori.add("conto: intestatario non valorizzato");
 		}
 		// idUtente e' obbligatorio (FK NOT NULL); idCarta e' opzionale
 		if (null == richiestaContoDTO.getIdUtente()) {
@@ -165,7 +161,7 @@ public class ContoValidation {
 	 * ACCUMULA e RITORNA, NON lancia: a differenza di {@link #validaContoAttivo}
 	 * (throw diretto), qui il throw appartiene al controller del bonifico, che
 	 * raccoglie gli errori delle validazioni sorelle
-	 * ({@code verificaAutorizzazioneRuolo}, {@code validaSostanzialeBonifico}) e
+	 * ({@code verificaTitolareOOperatore}, {@code validaSostanzialeBonifico}) e
 	 * lancia una volta sola.
 	 *
 	 * DUE parametri espliciti e non {@code Conto...} varargs: il varargs
