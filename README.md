@@ -178,6 +178,10 @@ flowchart TD
   501 (la richiesta è valida, manca il codice dietro).
 
 ### Pagamento con carta (endpoint esterno)
+
+> **Integri un client che deve solo inviare pagamenti con carta?** Ti serve solo
+> questo endpoint: vai alla guida dedicata **[docs/integrazione-pagamento-carta.md](docs/integrazione-pagamento-carta.md)**.
+
 `POST /pagamentiCarta/createPagamentoCarta`. È **server-to-server** (lo chiama un
 sistema terzo, es. la Libreria), quindi **non** si autentica per `emailChiamante`
 ma **per carta**: numero + pin + cvv + scadenza + nome/cognome intestatario.
