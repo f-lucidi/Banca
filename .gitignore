@@ -1,2 +1,5 @@
 target/
 *.class
+
+# Override compose usa-e-getta per la prova locale (rimappa la porta): non va distribuito
+docker-compose.override.yml
