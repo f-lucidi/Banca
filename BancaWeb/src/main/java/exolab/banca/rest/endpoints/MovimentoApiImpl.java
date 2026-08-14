@@ -23,15 +23,16 @@ import exolab.banca.utility.errors.BusinessException;
  * Implementazione dell'endpoint dei Movimenti (estratto conto + creazione +
  * eliminazione con storno).
  *
- * Come UtenteApiImpl: gli endpoint parlano DTO e mappano il TipoErrore sui codici
- * HTTP: VALIDAZIONE -> 400, NON_TROVATO -> 404,
- * SALDO_INSUFFICIENTE / VIOLAZIONE_VINCOLO -> 409, TECNICO
- * -> 500, eccezione imprevista -> 500 generico. Lo statusCode viaggia nel ResponseDTO.
+ * Come UtenteApiImpl: gli endpoint parlano DTO e mappano il TipoErrore sui
+ * codici HTTP: VALIDAZIONE -> 400, NON_TROVATO -> 404, SALDO_INSUFFICIENTE /
+ * VIOLAZIONE_VINCOLO -> 409, TECNICO -> 500, eccezione imprevista -> 500
+ * generico. Lo statusCode viaggia nel ResponseDTO.
  */
 public class MovimentoApiImpl implements MovimentoApi {
 	private static final Logger log = LogManager.getLogger(MovimentoApiImpl.class);
 
-	// le SCRITTURE toccano movimento E saldo del conto: due aggregati, le orchestra la testa
+	// le SCRITTURE toccano movimento E saldo del conto: due aggregati, le orchestra
+	// la testa
 	@Inject
 	private ICommonController commonController;
 
@@ -57,8 +58,8 @@ public class MovimentoApiImpl implements MovimentoApi {
 	public Response getMovimentoById(MovimentoRequestDTO richiestaMovimentoDTO) {
 		log.debug("inizio metodo getMovimentoById in MovimentoApiImpl, id={}", richiestaMovimentoDTO.getId());
 		try {
-			MovimentoResponseDTO movimentoTrovato = movimentoController
-					.getMovimentoById(richiestaMovimentoDTO.getId(), richiestaMovimentoDTO.getEmailChiamante());
+			MovimentoResponseDTO movimentoTrovato = movimentoController.getMovimentoById(richiestaMovimentoDTO.getId(),
+					richiestaMovimentoDTO.getEmailChiamante());
 			return CostruttoreRisposta.build(movimentoTrovato, HttpURLConnection.HTTP_OK);
 		} catch (BusinessException eccezione) {
 			return CostruttoreRisposta.buildRisposta(eccezione.getMessage(), eccezione.getTipo().getStatusCode());
@@ -83,13 +84,20 @@ public class MovimentoApiImpl implements MovimentoApi {
 
 	@Override
 	public Response createPagamento(PagamentoRequestDTO richiestaPagamentoDTO) {
-		// ENDPOINT UNICO: il tipo dentro il DTO decide l'operazione, lo smista la testa.
-		// Qui l'adapter e' sottile come sempre: delega e mappa il TipoErrore sullo status
+		// ENDPOINT UNICO: il tipo dentro il DTO decide l'operazione, lo smista la
+		// testa.
+		// Qui l'adapter e' sottile come sempre: delega e mappa il TipoErrore sullo
+		// status
 		// (i tipi non ancora implementati arrivano come NON_IMPLEMENTATO -> 501).
 		log.debug("inizio metodo createPagamento in MovimentoApiImpl, tipo={}", richiestaPagamentoDTO.getTipo());
 		try {
-			MovimentoResponseDTO movimento = commonController.eseguiPagamento(richiestaPagamentoDTO);
-			return CostruttoreRisposta.build(movimento, HttpURLConnection.HTTP_CREATED);
+			// Object: bonifico/ricarica/F24 tornano un MovimentoResponseDTO,
+			// RID_SOTTOSCRIZIONE
+			// un MandatoResponseDTO (RUM), RID_ADDEBITO un AddebitoResponseDTO (esito).
+			// Finiscono
+			// tutti in ResponseDTO.data, che e' Object.
+			Object risultato = commonController.eseguiPagamento(richiestaPagamentoDTO);
+			return CostruttoreRisposta.build(risultato, HttpURLConnection.HTTP_CREATED);
 		} catch (BusinessException eccezione) {
 			return CostruttoreRisposta.buildRisposta(eccezione.getMessage(), eccezione.getTipo().getStatusCode());
 		} catch (Exception eccezione) {

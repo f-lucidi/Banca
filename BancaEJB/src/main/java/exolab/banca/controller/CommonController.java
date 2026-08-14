@@ -2,9 +2,11 @@ package exolab.banca.controller;
 
 import exolab.banca.controller.interfaces.ICommonController;
 import exolab.banca.controller.interfaces.IContoController;
+import exolab.banca.controller.interfaces.IMandatoController;
 import exolab.banca.controller.interfaces.IMovimentoController;
 import exolab.banca.controller.interfaces.ITipoTransazioneController;
 import exolab.banca.controller.interfaces.IUtenteController;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -21,22 +23,35 @@ import exolab.banca.controller.validations.ContoValidation;
 import exolab.banca.controller.validations.PagamentoValidation;
 import exolab.banca.utility.calcolo.PaginazioneValidation;
 import exolab.banca.crud.CartaRepository;
+import exolab.banca.crud.GestoreTelefonicoRepository;
+import exolab.banca.crud.MandatoRepository;
 import exolab.banca.crud.SqlSessionHandler;
+import exolab.banca.crud.TaglioRicaricaRepository;
+import exolab.banca.controller.validations.MandatoValidation;
 import exolab.banca.model.Carta;
 import exolab.banca.model.Conto;
+import exolab.banca.model.GestoreTelefonico;
+import exolab.banca.model.Mandato;
 import exolab.banca.model.Movimento;
+import exolab.banca.model.TaglioRicarica;
 import exolab.banca.model.TipoTransazione;
 import exolab.banca.model.Utente;
+import exolab.banca.utility.constants.EsitoAddebitoCostanti;
+import exolab.banca.utility.constants.SezioneF24Costanti;
 import exolab.banca.utility.constants.StatoCostanti;
+import exolab.banca.utility.constants.StatoMandatoCostanti;
 import exolab.banca.utility.constants.TipoPagamentoCostanti;
 import exolab.banca.utility.constants.TipoTransazioneCostanti;
+import exolab.banca.utility.dto.AddebitoResponseDTO;
 import exolab.banca.utility.dto.ContoResponseDTO;
 import exolab.banca.utility.dto.DashboardResponseDTO;
+import exolab.banca.utility.dto.GestoreTelefonicoResponseDTO;
 import exolab.banca.utility.dto.MovimentoRequestDTO;
 import exolab.banca.utility.dto.MovimentoResponseDTO;
 import exolab.banca.utility.dto.PagamentoCartaRequestDTO;
 import exolab.banca.utility.dto.PagamentoCartaResponseDTO;
 import exolab.banca.utility.dto.PagamentoRequestDTO;
+import exolab.banca.utility.dto.TaglioRicaricaResponseDTO;
 import exolab.banca.utility.dto.TipoTransazioneResponseDTO;
 import exolab.banca.utility.errors.BusinessException;
 import exolab.banca.utility.errors.TipoErrore;
@@ -78,6 +93,12 @@ import exolab.banca.utility.errors.ValidazioneException;
  * ne' commit; scrittura: begin in cima, commit alla fine, rollback nel catch):
  * niente template ne' interfacce funzionali, ogni operazione e' leggibile
  * dall'alto in basso.
+ *
+ * ORGANIZZAZIONE del file: una sezione per area di dominio (banner ═══), e in
+ * ogni sezione il metodo ENTRYPOINT (pubblico, o il dispatcher) sta in cima,
+ * seguito dai suoi metodi privati satelliti. Gli helper condivisi da piu'
+ * branch stanno in coda alla loro sezione; l'unico trasversale a tutte le
+ * sezioni (respingiSeNonAutorizzato) sta nella sezione SUPPORTO in fondo.
  */
 @Stateful
 public class CommonController extends SqlSessionHandler implements ICommonController {
@@ -94,6 +115,10 @@ public class CommonController extends SqlSessionHandler implements ICommonContro
 	private IMovimentoController movimentoController;
 	@Inject
 	private IUtenteController utenteController;
+	// RID_SOTTOSCRIZIONE: la creazione mandato e' un tentacolo AUTONOMO, la delego
+	// a lui
+	@Inject
+	private IMandatoController mandatoController;
 
 	private static final String CARTA_NON_VALIDA = "dati carta non validi";
 
@@ -164,6 +189,10 @@ public class CommonController extends SqlSessionHandler implements ICommonContro
 			utenteController.aggiornaStato(getSqlSession(), id, idStato);
 			contoController.aggiornaStatoPerUtente(getSqlSession(), id, idStato);
 			commit();
+		} catch (ValidazioneException eccezione) {
+			log.error("errore tecnico nella validazione di cambiaStatoUtente, eseguo rollback", eccezione);
+			rollbackSeAttiva("cambiaStatoUtente");
+			throw eccezione;
 		} catch (BusinessException eccezione) {
 			log.error("errore di business in cambiaStatoUtente, eseguo rollback", eccezione);
 			rollbackSeAttiva("cambiaStatoUtente");
@@ -214,6 +243,10 @@ public class CommonController extends SqlSessionHandler implements ICommonContro
 			contoController.applicaMovimentoAlSaldo(getSqlSession(), movimento);
 			commit();
 			return MovimentoConverter.convertiMovimentoInResponse(movimento);
+		} catch (ValidazioneException eccezione) {
+			log.error("errore tecnico nella validazione di creaMovimento, eseguo rollback", eccezione);
+			rollbackSeAttiva("creaMovimento");
+			throw eccezione;
 		} catch (BusinessException eccezione) {
 			log.error("errore di business in creaMovimento, eseguo rollback", eccezione);
 			rollbackSeAttiva("creaMovimento");
@@ -225,6 +258,56 @@ public class CommonController extends SqlSessionHandler implements ICommonContro
 		} finally {
 			chiudiInSicurezza();
 			log.debug("uscita dal metodo creaMovimento");
+		}
+	}
+
+	// ═════════════════════════════════════════ PAGAMENTI (/createPagamento)
+	// ═════════════════════════════════════════
+
+	/**
+	 * ENDPOINT UNICO dei pagamenti: il DISPATCHER. Legge il {@code tipo} dal DTO
+	 * grasso e instrada verso l'orchestrazione giusta. NON possiede transazione:
+	 * begin/commit stanno nel metodo di tipo che chiama (eseguiBonifico ecc.),
+	 * cosi' il rollback resta di chi apre la transazione - qui non c'e' niente da
+	 * annullare.
+	 *
+	 * Due esiti distinti per due nature diverse: tipo assente o non riconosciuto ->
+	 * 400 (VALIDAZIONE), controllato PRIMA dello switch cosi' un valore garbage non
+	 * scivola nel default; tipo riconosciuto ma ancora da costruire (accredito e i
+	 * pagamenti in lavorazione) -> 501 (NON_IMPLEMENTATO): la richiesta e' valida,
+	 * manca il codice dietro.
+	 *
+	 * RITORNA Object, non piu' MovimentoResponseDTO: i branch classici (bonifico,
+	 * ricarica, F24) restano un movimento, ma i due branch RID hanno risposte
+	 * diverse - la SOTTOSCRIZIONE torna un MandatoResponseDTO (il RUM), l'ADDEBITO
+	 * un AddebitoResponseDTO (esito). L'ApiImpl mette comunque il risultato in
+	 * ResponseDTO.data, che e' Object, quindi il tipo comune non serve piu'
+	 * stretto.
+	 */
+	public Object eseguiPagamento(PagamentoRequestDTO richiestaPagamentoDTO) throws BusinessException {
+		String tipo = richiestaPagamentoDTO.getTipo();
+		log.debug("inizio metodo eseguiPagamento, tipo={}", tipo);
+		if (null == tipo || !TipoPagamentoCostanti.TIPI_AMMESSI.contains(tipo)) {
+			throw new BusinessException(TipoErrore.VALIDAZIONE, "tipo pagamento non valido: " + tipo);
+		}
+		switch (tipo) {
+		case TipoPagamentoCostanti.BONIFICO:
+			return eseguiBonifico(richiestaPagamentoDTO);
+		case TipoPagamentoCostanti.RICARICA:
+			return eseguiRicarica(richiestaPagamentoDTO);
+		case TipoPagamentoCostanti.F24:
+			return eseguiF24(richiestaPagamentoDTO);
+		// RID (addebito diretto/mandato): due operazioni distinte sotto lo stesso
+		// endpoint.
+		// La SOTTOSCRIZIONE e' un tentacolo AUTONOMO (apre e chiude la sua sessione),
+		// quindi la delego a MandatoController iniettato - come farebbe il suo ApiImpl.
+		// L'ADDEBITO e' cross-aggregato (movimento + saldo), quindi e' un branch qui.
+		case TipoPagamentoCostanti.RID_SOTTOSCRIZIONE:
+			return mandatoController.creaMandato(richiestaPagamentoDTO);
+		case TipoPagamentoCostanti.RID_ADDEBITO:
+			return eseguiAddebitoMandato(richiestaPagamentoDTO);
+		default:
+			throw new BusinessException(TipoErrore.NON_IMPLEMENTATO, "tipo pagamento non ancora disponibile: " + tipo);
 		}
 	}
 
@@ -326,6 +409,13 @@ public class CommonController extends SqlSessionHandler implements ICommonContro
 			if (PagamentoValidation.validaSintatticaRicarica(richiestaPagamentoDTO, errori).size() > 0) {
 				throw new BusinessException(TipoErrore.VALIDAZIONE, String.join("; ", errori));
 			} else {
+				// SOSTANZIALE (400): gestore e importo devono essere fra quelli AMMESSI a DB
+				// (GESTORE_TELEFONICO / TAGLIO_RICARICA), non piu' contro una whitelist in
+				// memoria.
+				if (PagamentoValidation.validaSostanzialeRicarica(richiestaPagamentoDTO, getSqlSession(), errori)
+						.size() > 0) {
+					throw new BusinessException(TipoErrore.VALIDAZIONE, String.join("; ", errori));
+				}
 				// PROLOGO comune: authn (403) + carico il conto mittente (404) + authz sulla
 				// PROPRIETA' del conto (403), nell'ordine di sicurezza non negoziabile.
 				Conto contoMittente = identificaEAutorizzaSulConto(richiestaPagamentoDTO, errori);
@@ -356,52 +446,237 @@ public class CommonController extends SqlSessionHandler implements ICommonContro
 	}
 
 	/**
-	 * ENDPOINT UNICO dei pagamenti: il DISPATCHER. Legge il {@code tipo} dal DTO
-	 * grasso e instrada verso l'orchestrazione giusta. NON possiede transazione:
-	 * begin/commit stanno nel metodo di tipo che chiama (eseguiBonifico ecc.),
-	 * cosi' il rollback resta di chi apre la transazione - qui non c'e' niente da
-	 * annullare.
+	 * ORCHESTRAZIONE dell'F24, branch PRIVATO del dispatcher
+	 * {@link #eseguiPagamento} (tipo F24). E' un ADDEBITO a UNA gamba sola, come la
+	 * ricarica: nessun conto destinatario, un solo movimento di tipo F24 (segno -
+	 * via CalcoloSaldo, importo sempre positivo). I dati del tributo NON si
+	 * persistono (percorso "solo causale"): li riassume la causale sintetizzata da
+	 * {@link #componiCausaleF24}.
 	 *
-	 * Due esiti distinti per due nature diverse: tipo assente o non riconosciuto ->
-	 * 400 (VALIDAZIONE), controllato PRIMA dello switch cosi' un valore garbage non
-	 * scivola nel default; tipo riconosciuto ma ancora da costruire (RID,
-	 * accredito, e i pagamenti in lavorazione) -> 501 (NON_IMPLEMENTATO): la
-	 * richiesta e' valida, manca il codice dietro.
+	 * Stesso ordine non negoziabile della ricarica: validazione sintattica PRIMA
+	 * della transazione, poi il prologo comune (authn 403 + conto 404 + authz 403),
+	 * infine begin() che avvolge SOLO la scrittura + commit.
 	 */
-	public MovimentoResponseDTO eseguiPagamento(PagamentoRequestDTO richiestaPagamentoDTO) throws BusinessException {
-		String tipo = richiestaPagamentoDTO.getTipo();
-		log.debug("inizio metodo eseguiPagamento, tipo={}", tipo);
-		if (null == tipo || !TipoPagamentoCostanti.TIPI_AMMESSI.contains(tipo)) {
-			throw new BusinessException(TipoErrore.VALIDAZIONE, "tipo pagamento non valido: " + tipo);
-		}
-		switch (tipo) {
-		case TipoPagamentoCostanti.BONIFICO:
-			return eseguiBonifico(richiestaPagamentoDTO);
-		case TipoPagamentoCostanti.RICARICA:
-			return eseguiRicarica(richiestaPagamentoDTO);
-		// TODO: altri case
-		default:
-			throw new BusinessException(TipoErrore.NON_IMPLEMENTATO, "tipo pagamento non ancora disponibile: " + tipo);
+	private MovimentoResponseDTO eseguiF24(PagamentoRequestDTO richiestaPagamentoDTO) throws BusinessException {
+		log.debug("inizio metodo eseguiF24, dto={}", richiestaPagamentoDTO);
+		try {
+			// 1. Validazione Sintattica (Fuori da sessione/DB)
+			List<String> errori = new ArrayList<>();
+			if (PagamentoValidation.validaSintatticaF24(richiestaPagamentoDTO, errori).size() > 0) {
+				throw new BusinessException(TipoErrore.VALIDAZIONE, String.join("; ", errori));
+			} else {
+				// PROLOGO comune: authn (403) + carico il conto mittente (404) + authz sulla
+				// PROPRIETA' del conto (403), nell'ordine di sicurezza non negoziabile.
+				Conto contoMittente = identificaEAutorizzaSulConto(richiestaPagamentoDTO, errori);
+				// l'F24 non porta una causale nel DTO: la sintetizza il server dai suoi campi
+				String causale = componiCausaleF24(richiestaPagamentoDTO);
+				Double importo = richiestaPagamentoDTO.getImporto();
+				// validazioni SOSTANZIALI sul conto GIA' letto, PRIMA della transazione:
+				// capienza (400 accumulato) + operativita' del conto (409), come nel bonifico.
+				validazioniSostanzialiF24(contoMittente, importo, errori);
+				// TRANSAZIONE: begin() avvolge SOLO la scrittura (addebito a una gamba sola)
+				begin();
+				Movimento movimentoUscita = eseguiPartePagamento(contoMittente.getId(), TipoTransazioneCostanti.F24,
+						importo, causale);
+				commit();
+				return MovimentoConverter.convertiMovimentoInResponse(movimentoUscita);
+			}
+		} catch (ValidazioneException eccezione) {
+			log.error("errore tecnico nella validazione di eseguiF24, eseguo rollback", eccezione);
+			rollbackSeAttiva("eseguiF24");
+			throw eccezione;
+		} catch (BusinessException eccezione) {
+			log.error("errore di business in eseguiF24, eseguo rollback", eccezione);
+			rollbackSeAttiva("eseguiF24");
+			throw eccezione;
+		} catch (Exception eccezione) {
+			log.error("errore inatteso in eseguiF24, eseguo rollback", eccezione);
+			rollbackSeAttiva("eseguiF24");
+			throw new BusinessException("Errore durante l'operazione eseguiF24", eccezione);
+		} finally {
+			chiudiInSicurezza();
+			log.debug("uscita dal metodo eseguiF24");
 		}
 	}
 
 	/**
-	 * GUARDIA di autorizzazione: se la lista di errori accumulata da una verifica
-	 * di {@link AutorizzazioneValidator} NON e' vuota, la richiesta e' respinta con
-	 * 403 (ACCESSO_NEGATO), unendo gli errori nel messaggio. Estratta perche' era
-	 * la STESSA coda ripetuta in ogni check di autorizzazione della testa
-	 * (identita', proprieta' del conto, ruolo operatore): le *Validation accumulano
-	 * e ritornano la lista, e' il controller a decidere se lanciare - questa
-	 * guardia e' quel "decidere", in un posto solo.
-	 *
-	 * Vale SOLO per il 403: gli altri esiti (400 VALIDAZIONE, 409
-	 * VIOLAZIONE_VINCOLO) restano espliciti al loro punto, perche' cambiano tipo
-	 * d'errore e messaggio.
+	 * Validazioni SOSTANZIALI dell'F24, PRIMA della transazione, come il bonifico:
+	 * capienza (400 accumulato) e operativita' del conto (409) restano SEPARATE per
+	 * status. La capienza la accumula
+	 * {@link PagamentoValidation#validaSostanzialeF24} e la lancia qui il
+	 * controller; l'operativita' la lancia da se'
+	 * {@link ContoValidation#validaContoAttivo} (VIOLAZIONE_VINCOLO -> 409).
+	 * Ordine: prima lo STATO del conto, poi il dato mandato (capienza). La
+	 * disattivazione e' una GUARDIA bloccante (precondizione dell'operazione): su
+	 * un conto spento la capienza e' irrilevante, e va respinto con 409 anche
+	 * quando manca pure il saldo. Sono le stesse due regole che
+	 * {@code applicaMovimentoAlSaldo} riverifica a write-time come backstop.
 	 */
-	private void respingiSeNonAutorizzato(List<String> errori) throws BusinessException {
-		if (errori.size() > 0) {
-			throw new BusinessException(TipoErrore.ACCESSO_NEGATO, String.join("; ", errori));
+	private void validazioniSostanzialiF24(Conto contoMittente, Double importo, List<String> errori)
+			throws BusinessException {
+		// operativita' (409): guardia bloccante, lancia da se' VIOLAZIONE_VINCOLO
+		ContoValidation.validaContoAttivo(contoMittente);
+		// capienza (400 accumulato): il merito, solo dopo che lo stato del conto e' ok
+		if (PagamentoValidation.validaSostanzialeF24(contoMittente, importo, errori).size() > 0) {
+			throw new BusinessException(TipoErrore.VALIDAZIONE, String.join("; ", errori));
 		}
+	}
+
+	/**
+	 * Causale sintetizzata dell'F24: il DTO grasso non porta un campo causale per
+	 * questo tipo, quindi la compone il server dai campi del tributo, cosi' il
+	 * movimento resta leggibile in estratto conto. Base comune "F24 &lt;sezione&gt;
+	 * tributo &lt;codiceTributo&gt; anno &lt;anno&gt;", piu' il codice pertinente
+	 * alla SEZIONE.
+	 *
+	 * SECTION-AWARE di proposito: appende SOLO il codice della sezione scelta
+	 * (regione per RG, comune per EL, identificativo facoltativo per ER), non
+	 * "qualunque codice valorizzato". Cosi' un campo di un'altra sezione, se il
+	 * client lo invia per errore, resta fuori dalla causale - ed e' anche il motivo
+	 * per cui la validazione non deve rifiutarlo. Per RG/EL il codice e' garantito
+	 * presente dalla validazione; per ER e' facoltativo, quindi si aggiunge solo se
+	 * c'e'.
+	 */
+	private String componiCausaleF24(PagamentoRequestDTO pagamentoDto) {
+		String sezione = pagamentoDto.getSezione().trim();
+		StringBuilder causale = new StringBuilder("F24 ").append(sezione).append(" tributo ")
+				.append(pagamentoDto.getCodiceTributo().trim()).append(" anno ")
+				.append(pagamentoDto.getAnnoRiferimento());
+		if (SezioneF24Costanti.REGIONE.equals(sezione)) {
+			causale.append(" regione ").append(pagamentoDto.getCodiceRegione().trim());
+		} else if (SezioneF24Costanti.ENTE_LOCALE.equals(sezione)) {
+			causale.append(" comune ").append(pagamentoDto.getCodiceComune().trim().toUpperCase());
+		} else if (pagamentoDto.getCodiceIdentificativo() != null
+				&& !pagamentoDto.getCodiceIdentificativo().trim().isEmpty()) {
+			causale.append(" id ").append(pagamentoDto.getCodiceIdentificativo().trim().toUpperCase());
+		}
+		return causale.toString();
+	}
+
+	/**
+	 * ORCHESTRAZIONE dell'ADDEBITO diretto su mandato RID, branch PRIVATO del
+	 * dispatcher {@link #eseguiPagamento} (tipo RID_ADDEBITO). A differenza degli
+	 * altri branch, qui l'esito e' DATO DI DOMINIO
+	 * ({@link EsitoAddebitoCostanti#ACCETTATO}/{@link EsitoAddebitoCostanti#RIFIUTATO}
+	 * nello {@link AddebitoResponseDTO}, letto dallo scheduler), non l'envelope: un
+	 * addebito respinto per merito e' un 200 con esito RIFIUTATO, NON un 4xx.
+	 *
+	 * Filiera:
+	 * <ol>
+	 * <li>SINTATTICA (400): {@link MandatoValidation#validaSintatticaAddebito} -
+	 * tipo RID_ADDEBITO, presenza del RUM, formato del mese se valorizzato;</li>
+	 * <li>MANDATO per RUM (404 se assente: il RUM e' un UUID nostro, non fa da
+	 * oracolo);</li>
+	 * <li>CONTO da addebitare: il mandato non ricopia il conto, lo raggiunge via la
+	 * CARTA (ID_CARTA) - {@code caricaPerCarta} -> 404 se la carta non ha piu' un
+	 * conto;</li>
+	 * <li>MERITO ({@link #addebitabile}): mandato revocato, conto disattivato o
+	 * saldo incapiente -> RIFIUTATO, senza toccare il DB;</li>
+	 * <li>ACCETTATO: TRANSAZIONE (begin/commit) col movimento RID + variazione
+	 * saldo, come gli altri addebiti a una gamba sola.</li>
+	 * </ol>
+	 */
+	private AddebitoResponseDTO eseguiAddebitoMandato(PagamentoRequestDTO richiestaAddebitoDTO)
+			throws BusinessException {
+		log.debug("inizio metodo eseguiAddebitoMandato");
+		try {
+			List<String> errori = new ArrayList<>();
+			// 1) SINTATTICA (400): guardia sul tipo (RID_ADDEBITO), presenza del RUM,
+			// formato del mese se valorizzato. Accumula e ritorna: decide qui il
+			// controller.
+			if (MandatoValidation.validaSintatticaAddebito(richiestaAddebitoDTO, errori).size() > 0) {
+				throw new BusinessException(TipoErrore.VALIDAZIONE, String.join("; ", errori));
+			} else {
+				// 2) MANDATO per RUM: findByRum lancia 404 se il RUM non esiste (e' un UUID
+				// generato da backend. Da qui e' entity certa.
+				Mandato mandato = new MandatoRepository().findByRum(getSqlSession(),
+						richiestaAddebitoDTO.getRum().trim());
+				// 3) CONTO dell'abbonamento: il mandato non ricopia il conto, lo raggiunge via
+				// la CARTA (ID_CARTA). caricaPerCarta -> 404 se la carta non ha piu' un conto.
+				Conto contoDaAddebitare = contoController.caricaPerCarta(getSqlSession(), mandato.getCarta().getId());
+				// 4) MERITO -> ESITO di DOMINIO, non eccezione: mandato revocato, conto
+				// disattivato o saldo incapiente danno RIFIUTATO in un 200 (lo legge lo
+				// scheduler). Nessuna scrittura: esco subito, senza idTransazione.
+				if (!addebitabile(mandato, contoDaAddebitare)) {
+					log.info("addebito RIFIUTATO per mandato {} (rum {})", mandato.getId(), mandato.getRum());
+					return componiEsito(EsitoAddebitoCostanti.RIFIUTATO, null);
+				} else {
+					// 5) ACCETTATO: TRANSAZIONE. Registro il movimento RID (segno - via
+					// CalcoloSaldo,
+					// importo sempre positivo = rata mensile) e applico il saldo, sulla stessa
+					// sessione. applicaMovimentoAlSaldo riverifica stato e capienza
+					begin();
+					Movimento movimento = eseguiPartePagamento(contoDaAddebitare.getId(), TipoTransazioneCostanti.RID,
+							mandato.getImportoMensile(), componiCausaleAddebito(mandato));
+					commit();
+					log.info("addebito ACCETTATO per mandato {} (rum {}), movimento {}", mandato.getId(),
+							mandato.getRum(), movimento.getId());
+					return componiEsito(EsitoAddebitoCostanti.ACCETTATO, movimento.getId());
+				}
+			}
+		} catch (ValidazioneException eccezione) {
+			log.error("errore tecnico nella validazione di eseguiAddebitoMandato, eseguo rollback", eccezione);
+			rollbackSeAttiva("eseguiAddebitoMandato");
+			throw eccezione;
+		} catch (BusinessException eccezione) {
+			log.error("errore di business in eseguiAddebitoMandato, eseguo rollback", eccezione);
+			rollbackSeAttiva("eseguiAddebitoMandato");
+			throw eccezione;
+		} catch (Exception eccezione) {
+			log.error("errore inatteso in eseguiAddebitoMandato, eseguo rollback", eccezione);
+			rollbackSeAttiva("eseguiAddebitoMandato");
+			throw new BusinessException("Errore durante l'operazione eseguiAddebitoMandato", eccezione);
+		} finally {
+			chiudiInSicurezza();
+			log.debug("uscita dal metodo eseguiAddebitoMandato");
+		}
+	}
+
+	/**
+	 * Precondizioni dell'addebito, tutte di MERITO (esito di dominio, non 4xx):
+	 * mandato ATTIVO (non revocato), conto ATTIVO e saldo capiente per la rata
+	 * mensile. Un solo punto che decide ACCETTATO vs RIFIUTATO.
+	 *
+	 * Non riusa {@code ContoValidation.validaContoAttivo} ne'
+	 * {@code PagamentoValidation.validaSostanzialeF24}: quelli LANCIANO (409/400),
+	 * mentre qui lo stesso conto spento o senza fondi e' un RIFIUTATO da
+	 * restituire, non un errore da propagare. Lo stato null si legge come ATTIVO,
+	 * come in ContoValidation (ID_STATO e' NOT NULL: un null e' difetto di
+	 * mappatura, non un conto spento).
+	 */
+	private boolean addebitabile(Mandato mandato, Conto conto) {
+		boolean mandatoAttivo = StatoMandatoCostanti.ATTIVO.equals(mandato.getIdStatoMandato());
+		// stato null -> ATTIVO (ID_STATO e' NOT NULL: un null e' difetto di mappatura,
+		// non un conto spento), stessa lettura di ContoValidation
+		boolean contoAttivo = true;
+		if (null != conto.getStato() && StatoCostanti.DISATTIVATO.equals(conto.getStato().getId())) {
+			contoAttivo = false;
+		}
+		boolean saldoCapiente = conto.getSaldo() >= mandato.getImportoMensile();
+		return mandatoAttivo && contoAttivo && saldoCapiente;
+	}
+
+	/**
+	 * Causale sintetizzata dell'addebito RID: il DTO non porta una causale per
+	 * questo tipo (la dispone lo scheduler, non l'utente), quindi la compone il
+	 * server dal RUM del mandato, cosi' il movimento resta riconoscibile in
+	 * estratto conto.
+	 */
+	private String componiCausaleAddebito(Mandato mandato) {
+		return "Addebito RID mandato " + mandato.getRum();
+	}
+
+	/**
+	 * Risposta dell'addebito: esito di dominio + timestamp deciso dal server.
+	 * idTransazione e' l'id del movimento generato, valorizzato SOLO sull'ACCETTATO
+	 * (null sul RIFIUTATO, dove non c'e' nessun movimento).
+	 */
+	private AddebitoResponseDTO componiEsito(String esito, Integer idTransazione) {
+		AddebitoResponseDTO risposta = new AddebitoResponseDTO();
+		risposta.setEsito(esito);
+		risposta.setDataAddebito(LocalDateTime.now());
+		risposta.setIdTransazione(idTransazione);
+		return risposta;
 	}
 
 	/**
@@ -435,18 +710,88 @@ public class CommonController extends SqlSessionHandler implements ICommonContro
 		return contoMittente;
 	}
 
-	private Movimento eseguiPartePagamento(Integer idConto, String descrizioneTipo, Double importo, String causale)
+	// ═════════════════════════════════════════ PAGAMENTO CON CARTA
+	// ═════════════════════════════════════════
+
+	public PagamentoCartaResponseDTO eseguiPagamentoCarta(PagamentoCartaRequestDTO richiestaPagamentoCartaDTO)
 			throws BusinessException {
-		TipoTransazione tipoTransazione = tipoTransazioneController.findByDescrizione(getSqlSession(), descrizioneTipo);
-		MovimentoRequestDTO richiestaMovimentoDTO = new MovimentoRequestDTO();
-		richiestaMovimentoDTO.setIdConto(idConto);
-		richiestaMovimentoDTO.setIdTipoTransazione(tipoTransazione.getId());
-		richiestaMovimentoDTO.setImporto(importo);
-		richiestaMovimentoDTO.setCausale(causale);
-		// registro movimento a DB prima di calcolare il saldo
-		Movimento movimento = movimentoController.registra(getSqlSession(), richiestaMovimentoDTO);
-		contoController.applicaMovimentoAlSaldo(getSqlSession(), movimento);
-		return movimento;
+		log.debug("inizio metodo eseguiPagamentoCarta");
+		try {
+			List<String> errori = new ArrayList<>();
+			// 1) SINTATTICA (400, accumula): presenza + regex + importo>0. Decide qui il
+			// controller con size(), PRIMA di tutto (il lookup carta fa .trim() sui campi).
+			if (CartaValidation.validaSintattica(richiestaPagamentoCartaDTO, errori).size() > 0) {
+				throw new BusinessException(TipoErrore.VALIDAZIONE, String.join("; ", errori));
+			} else {
+				// 2) VERIFICA CARTA - esito OPACO (carta inesistente e credenziali errate danno
+				// lo stesso messaggio): ritorna la carta validata per non rileggerla a db.
+				Carta cartaValidata = verificaCredenzialiCarta(richiestaPagamentoCartaDTO);
+				// 3) conto tramite id Carta validata: caricaPerCarta lancia
+				// EntitaNonTrovataException (404) se la carta non ha un conto associato, che
+				// qui
+				// fa rollback e risale (l'auth carta e' gia' passata, quindi non fa da
+				// oracolo).
+				Conto contoDaAddebitare = contoController.caricaPerCarta(getSqlSession(), cartaValidata.getId());
+				// causale opzionale: se assente la crea il server
+				String causale = impostaCausaleOppureDefault(richiestaPagamentoCartaDTO.getCausale());
+				// 4) TRANSAZIONE: begin() avvolge SOLO la scrittura. eseguiPartePagamento
+				// registra il movimento PAGAMENTO e applica il saldo; conto disattivato e fondi
+				// insufficienti (409) li guarda applicaMovimentoAlSaldo, che qui fa rollback.
+				begin();
+				Movimento movimento = eseguiPartePagamento(contoDaAddebitare.getId(), TipoTransazioneCostanti.PAGAMENTO,
+						richiestaPagamentoCartaDTO.getImporto(), causale);
+				commit();
+				PagamentoCartaResponseDTO risposta = new PagamentoCartaResponseDTO();
+				risposta.setIdTransazione(movimento.getId());
+				risposta.setDataMovimento(movimento.getDataMovimento());
+				risposta.setImporto(movimento.getImporto());
+				return risposta;
+			}
+		} catch (ValidazioneException eccezione) {
+			log.error("errore tecnico nella validazione di eseguiPagamentoCarta, eseguo rollback", eccezione);
+			rollbackSeAttiva("eseguiPagamentoCarta");
+			throw eccezione;
+		} catch (BusinessException eccezione) {
+			log.error("errore di business in eseguiPagamentoCarta, eseguo rollback", eccezione);
+			rollbackSeAttiva("eseguiPagamentoCarta");
+			throw eccezione;
+		} catch (Exception eccezione) {
+			log.error("errore inatteso in eseguiPagamentoCarta, eseguo rollback", eccezione);
+			rollbackSeAttiva("eseguiPagamentoCarta");
+			throw new BusinessException("Errore durante l'operazione eseguiPagamentoCarta", eccezione);
+		} finally {
+			chiudiInSicurezza();
+			log.debug("uscita dal metodo eseguiPagamentoCarta");
+		}
+	}
+
+	/**
+	 * VERIFICA CARTA a esito OPACO: carta inesistente e credenziali errate danno lo
+	 * STESSO messaggio, per non fare da oracolo a chi indovina. Il non trovato lo
+	 * lancia il repository (EntitaNonTrovataException): risale al catch del metodo
+	 * e il collassatore di PagamentoCartaApiImpl lo rende opaco, indistinguibile
+	 * dal mismatch di credenziali qui sotto. Ritorna la carta validata cosi' il
+	 * chiamante non la rilegge. La SINTATTICA e' gia' passata a monte (guard nel
+	 * controller), quindi qui i campi sono presenti e ben formati.
+	 */
+	private Carta verificaCredenzialiCarta(PagamentoCartaRequestDTO richiestaPagamentoCartaDTO)
+			throws BusinessException {
+		Carta cartaDaValidare = new CartaRepository().findByNumeroCarta(getSqlSession(),
+				richiestaPagamentoCartaDTO.getNumeroCarta().trim());
+		if (!CartaValidation.controlloCredenzialiValide(richiestaPagamentoCartaDTO, cartaDaValidare)) {
+			throw new BusinessException(TipoErrore.VALIDAZIONE, CARTA_NON_VALIDA);
+		}
+		return cartaDaValidare;
+	}
+
+	/**
+	 * Causale del pagamento con carta: quella inviata dal client se valorizzata,
+	 * altrimenti un default sintetizzato dal server (la causale e' opzionale nel
+	 * DTO).
+	 */
+	private String impostaCausaleOppureDefault(String causaleRichiesta) {
+		return null == causaleRichiesta || causaleRichiesta.trim().isEmpty() ? "Pagamento con carta"
+				: causaleRichiesta.trim();
 	}
 
 	// ═════════════════════════════════════════ DASHBOARD
@@ -498,6 +843,9 @@ public class CommonController extends SqlSessionHandler implements ICommonContro
 			log.debug("dashboard composta per {} con ruolo {}", emailChiamante,
 					utenteDaVerificare.getRuolo().getDescrizione());
 			return dashboard;
+		} catch (ValidazioneException eccezione) {
+			log.error("errore tecnico nella validazione di getDashboard", eccezione);
+			throw eccezione;
 		} catch (BusinessException eccezione) {
 			log.error("errore di business in getDashboard", eccezione);
 			throw eccezione;
@@ -534,76 +882,9 @@ public class CommonController extends SqlSessionHandler implements ICommonContro
 		DashboardResponseDTO dashboard = new DashboardResponseDTO();
 		dashboard.setConti(contiVisibiliAlCliente(chiamante));
 		dashboard.setTipiTransazione(tipiTransazioneInResponse());
+		dashboard.setGestoriTelefonici(gestoriInResponse());
+		dashboard.setTagliRicarica(tagliInResponse());
 		return dashboard;
-	}
-
-	public PagamentoCartaResponseDTO eseguiPagamentoCarta(PagamentoCartaRequestDTO richiestaPagamentoCartaDTO)
-			throws BusinessException {
-		log.debug("inizio metodo eseguiPagamentoCarta");
-		try {
-			List<String> errori = new ArrayList<>();
-			// validazioni sintattica e sostanziale. Ritorno carta validata
-			// per evitare rilettura a db.
-			Carta cartaValidata = validazioniPagamentoCarta(richiestaPagamentoCartaDTO, errori);
-			// lettura del conto tramite id Carta validata
-			Conto contoDaAddebitare = contoController.caricaPerCarta(getSqlSession(), cartaValidata.getId())
-					.orElseThrow(() -> new BusinessException(TipoErrore.VIOLAZIONE_VINCOLO,
-							"nessun conto associato alla carta"));
-			// causale opzionale: se assente la crea il server
-			String causale = impostaCausaleOppureDefault(richiestaPagamentoCartaDTO.getCausale());
-			// TRANSAZIONE: begin() avvolge SOLO la scrittura. eseguiPartePagamento
-			// registra il movimento PAGAMENTO e applica il saldo; conto disattivato e
-			// fondi insufficienti (409) li guarda applicaMovimentoAlSaldo, che qui fa
-			// rollback. Nessuna duplicazione della regola.
-			begin();
-			Movimento movimento = eseguiPartePagamento(contoDaAddebitare.getId(), TipoTransazioneCostanti.PAGAMENTO,
-					richiestaPagamentoCartaDTO.getImporto(), causale);
-			commit();
-			PagamentoCartaResponseDTO risposta = new PagamentoCartaResponseDTO();
-			risposta.setIdTransazione(movimento.getId());
-			risposta.setDataMovimento(movimento.getDataMovimento());
-			risposta.setImporto(movimento.getImporto());
-			return risposta;
-		} catch (BusinessException eccezione) {
-			log.error("errore di business in eseguiPagamentoCarta, eseguo rollback", eccezione);
-			rollbackSeAttiva("eseguiPagamentoCarta");
-			throw eccezione;
-		} catch (Exception eccezione) {
-			log.error("errore inatteso in eseguiPagamentoCarta, eseguo rollback", eccezione);
-			rollbackSeAttiva("eseguiPagamentoCarta");
-			throw new BusinessException("Errore durante l'operazione eseguiPagamentoCarta", eccezione);
-		} finally {
-			chiudiInSicurezza();
-			log.debug("uscita dal metodo eseguiPagamentoCarta");
-		}
-	}
-
-	private Carta validazioniPagamentoCarta(PagamentoCartaRequestDTO richiestaPagamentoCartaDTO, List<String> errori)
-			throws BusinessException {
-		// 1) SINTATTICA (400, accumula): presenza + regex + importo>0. PRIMA di tutto,
-		// anche perche' il lookup sotto fa .trim() sui campi.
-		if (CartaValidation.validaSintattica(richiestaPagamentoCartaDTO, errori).size() > 0) {
-			throw new BusinessException(TipoErrore.VALIDAZIONE, String.join("; ", errori));
-		}
-		// 2) VERIFICA CARTA - esito OPACO: carta inesistente e credenziali errate danno
-		// lo STESSO messaggio, per non fare da oracolo a chi indovina.
-		Carta cartaDaValidare = new CartaRepository()
-				.findByNumeroCarta(getSqlSession(), richiestaPagamentoCartaDTO.getNumeroCarta().trim())
-				.orElseThrow(() -> new BusinessException(TipoErrore.VALIDAZIONE, CARTA_NON_VALIDA));
-		if (!CartaValidation.controlloCredenzialiValide(richiestaPagamentoCartaDTO, cartaDaValidare)) {
-			throw new BusinessException(TipoErrore.VALIDAZIONE, CARTA_NON_VALIDA);
-		}
-		return cartaDaValidare;
-	}
-
-	/**
-	 * Causale del pagamento con carta: quella inviata dal client se valorizzata,
-	 * altrimenti un default sintetizzato dal server (la causale e' opzionale nel
-	 * DTO).
-	 */
-	private String impostaCausaleOppureDefault(String causaleRichiesta) {
-		return null == causaleRichiesta || causaleRichiesta.trim().isEmpty() ? "Pagamento con carta"
-				: causaleRichiesta.trim();
 	}
 
 	/**
@@ -644,5 +925,81 @@ public class CommonController extends SqlSessionHandler implements ICommonContro
 			tipiResponseDTO.add(tipoResponseDTO);
 		}
 		return tipiResponseDTO;
+	}
+
+	/**
+	 * I gestori telefonici nella forma di risposta. Come
+	 * {@link #tipiTransazioneInResponse}: il repository da' MODEL, la dashboard e'
+	 * fatta di DTO e BancaUtility non vede i model, quindi si mappa a mano. I
+	 * repository sono senza stato e si istanziano al volo, come CartaRepository
+	 * altrove.
+	 */
+	private List<GestoreTelefonicoResponseDTO> gestoriInResponse() throws BusinessException {
+		List<GestoreTelefonicoResponseDTO> gestoriResponseDTO = new ArrayList<>();
+		for (GestoreTelefonico gestore : new GestoreTelefonicoRepository().findAll(getSqlSession())) {
+			GestoreTelefonicoResponseDTO gestoreResponseDTO = new GestoreTelefonicoResponseDTO();
+			gestoreResponseDTO.setId(gestore.getId());
+			gestoreResponseDTO.setNome(gestore.getNome());
+			gestoriResponseDTO.add(gestoreResponseDTO);
+		}
+		return gestoriResponseDTO;
+	}
+
+	/**
+	 * I tagli di ricarica nella forma di risposta. Come {@link #gestoriInResponse}.
+	 */
+	private List<TaglioRicaricaResponseDTO> tagliInResponse() throws BusinessException {
+		List<TaglioRicaricaResponseDTO> tagliResponseDTO = new ArrayList<>();
+		for (TaglioRicarica taglio : new TaglioRicaricaRepository().findAll(getSqlSession())) {
+			TaglioRicaricaResponseDTO taglioResponseDTO = new TaglioRicaricaResponseDTO();
+			taglioResponseDTO.setId(taglio.getId());
+			taglioResponseDTO.setImporto(taglio.getImporto());
+			tagliResponseDTO.add(taglioResponseDTO);
+		}
+		return tagliResponseDTO;
+	}
+
+	// ═════════════════════════════════════════ SUPPORTO TRASVERSALE
+	// ═════════════════════════════════════════
+
+	/**
+	 * GUARDIA di autorizzazione: se la lista di errori accumulata da una verifica
+	 * di {@link AutorizzazioneValidator} NON e' vuota, la richiesta e' respinta con
+	 * 403 (ACCESSO_NEGATO), unendo gli errori nel messaggio. Estratta perche' era
+	 * la STESSA coda ripetuta in ogni check di autorizzazione della testa
+	 * (identita', proprieta' del conto, ruolo operatore): le *Validation accumulano
+	 * e ritornano la lista, e' il controller a decidere se lanciare - questa
+	 * guardia e' quel "decidere", in un posto solo.
+	 *
+	 * Vale SOLO per il 403: gli altri esiti (400 VALIDAZIONE, 409
+	 * VIOLAZIONE_VINCOLO) restano espliciti al loro punto, perche' cambiano tipo
+	 * d'errore e messaggio.
+	 */
+	private void respingiSeNonAutorizzato(List<String> errori) throws BusinessException {
+		if (errori.size() > 0) {
+			throw new BusinessException(TipoErrore.ACCESSO_NEGATO, String.join("; ", errori));
+		}
+	}
+
+	/**
+	 * GAMBA di scrittura comune a TUTTI i pagamenti (bonifico, ricarica, F24,
+	 * pagamento con carta, addebito RID): registra il movimento del tipo indicato e
+	 * ne applica l'effetto sul saldo, sulla sessione della testa. Il segno lo mette
+	 * il tipo transazione via CalcoloSaldo, l'importo passato e' sempre positivo.
+	 * Sta in SUPPORTO perche' e' il denominatore comune delle scritture, non di un
+	 * branch solo. Va chiamato DENTRO begin()/commit() del chiamante.
+	 */
+	private Movimento eseguiPartePagamento(Integer idConto, String descrizioneTipo, Double importo, String causale)
+			throws BusinessException {
+		TipoTransazione tipoTransazione = tipoTransazioneController.findByDescrizione(getSqlSession(), descrizioneTipo);
+		MovimentoRequestDTO richiestaMovimentoDTO = new MovimentoRequestDTO();
+		richiestaMovimentoDTO.setIdConto(idConto);
+		richiestaMovimentoDTO.setIdTipoTransazione(tipoTransazione.getId());
+		richiestaMovimentoDTO.setImporto(importo);
+		richiestaMovimentoDTO.setCausale(causale);
+		// registro movimento a DB prima di calcolare il saldo
+		Movimento movimento = movimentoController.registra(getSqlSession(), richiestaMovimentoDTO);
+		contoController.applicaMovimentoAlSaldo(getSqlSession(), movimento);
+		return movimento;
 	}
 }

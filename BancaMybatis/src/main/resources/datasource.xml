@@ -7,13 +7,14 @@
 
 	<environments default="development">
 		<environment id="development">
-			<!-- JDBC = la transazione la demarca MyBatis via commit/rollback della connessione
-			     (quello che fa SqlMapFactory). Il datasource e' non-JTA, quindi il container
-			     NON gestisce la transazione: la gestiamo noi, come il RESOURCE_LOCAL di Libreria. -->
+			<!-- JDBC = la transazione la demarca MyBatis via commit/rollback della 
+				connessione (quello che fa SqlMapFactory). Il datasource e' non-JTA, quindi 
+				il container NON gestisce la transazione: la gestiamo noi, come il RESOURCE_LOCAL 
+				di Libreria. -->
 			<transactionManager type="JDBC" />
-			<!-- JNDI = la connessione arriva dal datasource definito in WildFly (standalone.xml).
-			     Datasource Oracle non-JTA dedicato a Banca (java:/BancaDS, pool BancaDS):
-			     driver e credenziali (user banca) li fornisce il container, non stanno qui. -->
+			<!-- JNDI = la connessione arriva dal datasource definito in WildFly (standalone.xml). 
+				Datasource Oracle non-JTA dedicato a Banca (java:/BancaDS, pool BancaDS): 
+				driver e credenziali (user banca) li fornisce il container, non stanno qui. -->
 			<dataSource type="JNDI">
 				<property name="data_source" value="java:/BancaDS" />
 			</dataSource>
@@ -28,7 +29,10 @@
 		<mapper resource="carta.xml" />
 		<mapper resource="conto.xml" />
 		<mapper resource="movimento.xml" />
+		<mapper resource="gestoreTelefonico.xml" />
+		<mapper resource="taglioRicarica.xml" />
 		<mapper resource="dashboard.xml" />
+		<mapper resource="mandato.xml" />
 	</mappers>
 
 </configuration>

@@ -49,10 +49,10 @@ Atteso: `HTTP 201` con un `idTransazione` nel corpo. Se lo ottieni, il backend �
 
 ## Porte
 
-| Porta host | Servizio | Note |
-|---|---|---|
-| **8080** | API backend | Endpoint pagamento: `http://localhost:8080/banca/api/pagamentiCarta/createPagamentoCarta` |
-| **1522** | Oracle (→ 1521 nel container) | Solo se vuoi ispezionare il DB da SQL Developer: host `localhost`, porta `1522`, service `FREEPDB1`, utente `banca` / `banca` |
+| Porta host | Servizio                      | Note                                                                                                                          |
+| ---------- | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| **8080**   | API backend                   | Endpoint pagamento: `http://localhost:8080/banca/api/pagamentiCarta/createPagamentoCarta`                                     |
+| **1522**   | Oracle (→ 1521 nel container) | Solo se vuoi ispezionare il DB da SQL Developer: host `localhost`, porta `1522`, service `FREEPDB1`, utente `banca` / `banca` |
 
 La console di management WildFly (9990) non è esposta.
 
@@ -61,8 +61,8 @@ La console di management WildFly (9990) non è esposta.
 (es. hai un WildFly locale). Nella sezione `banca` del compose, cambia la mappatura porta in:
 
 ```yaml
-    ports:
-      - "8081:8080"
+ports:
+  - "8081:8080"
 ```
 
 Da quel momento l'endpoint risponde su `http://localhost:8081/...` (adegua l'URL nelle chiamate).

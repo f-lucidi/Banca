@@ -27,4 +27,9 @@ INSERT INTO tipo_transazione (id, descrizione)
 SELECT (SELECT NVL(MAX(id), 0) + 1 FROM tipo_transazione), 'BOLLETTINO' FROM dual
 WHERE NOT EXISTS (SELECT 1 FROM tipo_transazione WHERE descrizione = 'BOLLETTINO');
 
+-- RID: tipo del movimento generato dall'addebito mensile su mandato (ADDEBITO -)
+INSERT INTO tipo_transazione (id, descrizione)
+SELECT (SELECT NVL(MAX(id), 0) + 1 FROM tipo_transazione), 'RID' FROM dual
+WHERE NOT EXISTS (SELECT 1 FROM tipo_transazione WHERE descrizione = 'RID');
+
 COMMIT;

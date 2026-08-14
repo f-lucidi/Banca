@@ -4,7 +4,6 @@ import exolab.banca.controller.interfaces.IContoController;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 
 import javax.ejb.Stateful;
 
@@ -292,17 +291,17 @@ public class ContoController extends SqlSessionHandler implements IContoControll
 	}
 
 	/**
-	 * CROSS-ENTITA' (usato dall'orchestrazione del PAGAMENTO CON CARTA nella testa):
-	 * carica il Conto da ADDEBITARE a partire dall'id della carta. Ritorna null se
-	 * nessun conto e' associato a quella carta: la testa decide come reagire (a quel
-	 * punto l'auth carta e' gia' passata, quindi il messaggio non e' piu' opaco).
-	 * Ritorna un Optional dell'ENTITY (vuoto se nessun conto): alla testa servono saldo
+	 * CROSS-ENTITA' (usato dall'orchestrazione del PAGAMENTO CON CARTA nella testa e
+	 * dalla verifica del mandato): carica il Conto da ADDEBITARE a partire dall'id
+	 * della carta. Se nessun conto e' associato a quella carta LANCIA
+	 * EntitaNonTrovataException (404): a quel punto l'auth carta e' gia' passata,
+	 * quindi il 404 non fa da oracolo. Ritorna l'ENTITY: al chiamante servono saldo
 	 * (capienza) e stato del conto.
 	 */
-	public Optional<Conto> caricaPerCarta(SqlSession sessione, Integer idCarta) throws BusinessException {
+	public Conto caricaPerCarta(SqlSession sessione, Integer idCarta) throws BusinessException {
 		log.debug("inizio metodo caricaPerCarta, idCarta={}", idCarta);
 		try {
-			Optional<Conto> conto = new ContoRepository().findByIdCarta(sessione, idCarta);
+			Conto conto = new ContoRepository().findByIdCarta(sessione, idCarta);
 			log.debug("caricato {}", conto);
 			return conto;
 		} catch (BusinessException eccezione) {
@@ -355,11 +354,10 @@ public class ContoController extends SqlSessionHandler implements IContoControll
 	 */
 	public void applicaMovimentoAlSaldo(SqlSession sessione, Movimento movimento) throws BusinessException {
 		log.debug("inizio metodo applicaMovimentoAlSaldo, idMovimento={}", movimento.getId());
-		List<String> erroriValidazione = new ArrayList<>();
 		try {
 			Conto conto = movimento.getConto();
-			// lancia da sola (409) se il conto e' disattivato: niente isEmpty() qui
-			ContoValidation.validaContoAttivo(conto, erroriValidazione);
+			// guardia (409): lancia da se' se il conto e' disattivato
+			ContoValidation.validaContoAttivo(conto);
 			Double nuovoSaldo = calcoloSaldo.saldoDopoApplicazione(conto.getSaldo(), movimento.getImporto(),
 					movimento.getTipoTransazione().getDescrizione());
 			conto.setSaldo(nuovoSaldo);

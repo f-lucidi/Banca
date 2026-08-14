@@ -1,7 +1,5 @@
 package exolab.banca.crud;
 
-import java.util.Optional;
-
 import org.apache.ibatis.exceptions.PersistenceException;
 import org.apache.ibatis.session.SqlSession;
 import org.apache.logging.log4j.LogManager;
@@ -53,24 +51,26 @@ public class CartaRepository {
 	}
 
 	/**
-	 * Lookup per NUMERO carta, entrypoint del pagamento con carta. A differenza di
-	 * {@link #findById}, sul non trovato NON lancia 404 e NON ritorna null: ritorna
-	 * un {@link Optional} VUOTO. "Carta inesistente" fa parte dell'esito OPACO
-	 * delle credenziali - la testa fa orElseThrow con "dati carta non validi",
-	 * identico a pin/cvv errati, per non rivelare quali numeri carta esistono. Gli
-	 * errori tecnici diventano BusinessException (500). Il numero carta NON si
-	 * logga (dato sensibile).
+	 * Lookup per NUMERO carta, entrypoint del pagamento con carta e della sottoscrizione
+	 * mandato. Come {@link #findById}, sul non trovato LANCIA EntitaNonTrovataException.
+	 * NON e' pero' un 404 verso l'esterno: il chiamante (testa/tentacolo) la RI-MAPPA
+	 * sull'esito opaco "dati carta non validi", identico a pin/cvv errati, cosi' "carta
+	 * inesistente" non si distingue da "credenziali errate" e non rivela quali numeri
+	 * carta esistono. Gli errori tecnici diventano BusinessException (500). Il numero
+	 * carta NON si logga (dato sensibile).
 	 */
-	public Optional<Carta> findByNumeroCarta(SqlSession sessione, String numeroCarta) throws BusinessException {
+	public Carta findByNumeroCarta(SqlSession sessione, String numeroCarta) throws BusinessException {
 		log.debug("[CartaRepository] findByNumeroCarta - START");
 		try {
-			// Returns an Optional describing the given value, if non-null , otherwise
-			// returns an empty Optional.
-			// wrappa il null in un oggetto Optional, per avere una gestione che eviti i NPE
-			// e non dare un 404 come fanno gli altri metodi per evitare di rivelare ciò che
-			// non voglio, ovvero
-			// che la carta non esista
-			return Optional.ofNullable(getMapper(sessione).findByNumeroCarta(numeroCarta));
+			Carta carta = getMapper(sessione).findByNumeroCarta(numeroCarta);
+			if (null == carta) {
+				log.debug("[CartaRepository] findByNumeroCarta - carta inesistente");
+				throw new EntitaNonTrovataException("Carta non trovata");
+			}
+			return carta;
+		} catch (BusinessException eccezione) {
+			// EntitaNonTrovataException rilanciata intatta, non trattata come errore tecnico
+			throw eccezione;
 		} catch (Exception eccezione) {
 			log.error("[CartaRepository] findByNumeroCarta - ERRORE", eccezione);
 			throw new BusinessException("Errore durante il recupero della carta", eccezione);

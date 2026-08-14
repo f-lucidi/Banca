@@ -43,10 +43,13 @@ public interface TipoTransazioneCostanti {
 	/** Pagamento di un bollettino/avviso PagoPA: ADDEBITO (-). */
 	String BOLLETTINO = "BOLLETTINO";
 
+	/** Addebito diretto su mandato RID (rata mensile dell'abbonamento): ADDEBITO (-). */
+	String RID = "RID";
+
 	// liste immutabili dei tipi per segno: List.of crea la lista dagli elementi passati
 	/** Tipi che ACCREDITANO (+) il conto. */
 	List<String> ACCREDITI = List.of(DEPOSITO, BONIFICO_ENTRATA);
 
 	/** Tipi che ADDEBITANO (-) il conto. */
-	List<String> ADDEBITI = List.of(PRELIEVO, BONIFICO_USCITA, PAGAMENTO, RICARICA, F24, BOLLETTINO);
+	List<String> ADDEBITI = List.of(PRELIEVO, BONIFICO_USCITA, PAGAMENTO, RICARICA, F24, BOLLETTINO, RID);
 }

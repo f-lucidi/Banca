@@ -57,6 +57,16 @@ public class DashboardResponseDTO {
 	 */
 	private List<TipoTransazioneResponseDTO> tipiTransazione;
 
+	/**
+	 * Gestori telefonici ammessi, solo per il cliente. Come {@link #tipiTransazione}:
+	 * lookup statico che popola la tendina della ricarica e qui viaggia gratis, senza
+	 * una chiamata a parte.
+	 */
+	private List<GestoreTelefonicoResponseDTO> gestoriTelefonici;
+
+	/** Tagli di ricarica (importi fissi) ammessi, solo per il cliente. Come {@link #gestoriTelefonici}. */
+	private List<TaglioRicaricaResponseDTO> tagliRicarica;
+
 	public List<UtenteResponseDTO> getUtenti() {
 		return utenti;
 	}
@@ -89,9 +99,26 @@ public class DashboardResponseDTO {
 		this.tipiTransazione = tipiTransazione;
 	}
 
+	public List<GestoreTelefonicoResponseDTO> getGestoriTelefonici() {
+		return gestoriTelefonici;
+	}
+
+	public void setGestoriTelefonici(List<GestoreTelefonicoResponseDTO> gestoriTelefonici) {
+		this.gestoriTelefonici = gestoriTelefonici;
+	}
+
+	public List<TaglioRicaricaResponseDTO> getTagliRicarica() {
+		return tagliRicarica;
+	}
+
+	public void setTagliRicarica(List<TaglioRicaricaResponseDTO> tagliRicarica) {
+		this.tagliRicarica = tagliRicarica;
+	}
+
 	@Override
 	public String toString() {
 		return "DashboardResponseDTO [utenti=" + utenti + ", totaleUtenti=" + totaleUtenti + ", conti=" + conti
-				+ ", tipiTransazione=" + tipiTransazione + "]";
+				+ ", tipiTransazione=" + tipiTransazione + ", gestoriTelefonici=" + gestoriTelefonici
+				+ ", tagliRicarica=" + tagliRicarica + "]";
 	}
 }

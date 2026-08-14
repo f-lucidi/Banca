@@ -120,9 +120,51 @@ public interface RegexCostanti {
 	String CODICE_TRIBUTO = "^[0-9]{4}$";
 
 	/**
+	 * Rata/mese di riferimento dell'F24: esattamente 4 cifre (es. 0101 per la rata
+	 * unica di gennaio). Valida la sola FORMA; la coerenza del valore (rata plausibile)
+	 * non e' esprimibile in regex e resta fuori.
+	 */
+	String RATA_MESE_RIFERIMENTO = "^[0-9]{4}$";
+
+	/**
+	 * Codice identificativo dell'F24 (codice atto/ruolo/operazione): da 1 a 17 caratteri
+	 * alfanumerici MAIUSCOLI, come sul modello reale. FACOLTATIVO e ammesso SOLO nella
+	 * sezione ERARIO (ER); la regex valida la sola FORMA di cio' che viene inviato.
+	 */
+	String CODICE_IDENTIFICATIVO = "^[A-Z0-9]{1,17}$";
+
+	/**
+	 * Codice comune (codice catastale / Belfiore) della sezione ENTE LOCALE (EL): una
+	 * lettera MAIUSCOLA seguita da 3 cifre, es. H501 (Roma). Valida la sola FORMA;
+	 * l'esistenza del comune non si verifica. Il match va fatto su valore in MAIUSCOLO.
+	 */
+	String CODICE_COMUNE = "^[A-Z][0-9]{3}$";
+
+	/**
 	 * Codice fiscale dell'ente creditore/destinatario: 11 cifre (forma numerica di
 	 * PA e persone giuridiche), diversa dal {@link #CF} a 16 caratteri delle persone
 	 * fisiche.
 	 */
 	String CF_ENTE = "^[0-9]{11}$";
+
+	/**
+	 * Prefisso del RUM, SORGENTE UNICA condivisa da chi lo GENERA
+	 * ({@code MandatoController.generaRum}) e da chi lo VALIDA ({@link #RUM} qui sotto):
+	 * stanno insieme apposta, cosi' un cambio di prefisso non puo' far divergere
+	 * generatore e regex. "MND-" e' regex-safe (nessun metacarattere da escapare).
+	 */
+	String RUM_PREFISSO = "MND-";
+
+	/**
+	 * RUM (riferimento univoco del mandato), come lo genera il backend:
+	 * {@link #RUM_PREFISSO} seguito da un UUID canonico (8-4-4-4-12 cifre esadecimali
+	 * MINUSCOLE, come {@code UUID.randomUUID().toString()}). Es.
+	 * MND-a3f8c2e1-4b7d-4f0a-9c2e-1d6b8f3a5e70.
+	 *
+	 * E' il CONTRATTO di formato, condiviso: lo produce {@code generaRum} e lo verifica
+	 * la validazione sintattica dell'addebito
+	 * ({@code MandatoValidation.validaSintatticaAddebito}), che respinge (400) un RUM
+	 * malformato PRIMA di interrogare il DB.
+	 */
+	String RUM = "^" + RUM_PREFISSO + "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$";
 }

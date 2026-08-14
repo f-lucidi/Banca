@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+  PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!-- nome completo dell'interfaccia che collega java a questo xml -->
+<mapper namespace="exolab.banca.mapper.GestoreTelefonicoMapper">
+
+	<select id="findAll" resultMap="gestoreTelefonicoMap">
+
+		SELECT
+
+			g.ID   AS gestore_ID,
+			g.NOME AS gestore_NOME
+
+			FROM gestore_telefonico g
+			ORDER BY g.ID
+
+	</select>
+
+<!-- 	"property" = proprieta' nella classe java, "column" = ALIAS scritto nella query -->
+	<resultMap id="gestoreTelefonicoMap" type="exolab.banca.model.GestoreTelefonico">
+		<result property="id"   column="gestore_ID"/>
+		<result property="nome" column="gestore_NOME"/>
+<!-- 	tabella semplice (nessuna relazione): niente collection/association -->
+	</resultMap>
+</mapper>

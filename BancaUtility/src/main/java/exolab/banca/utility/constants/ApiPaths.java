@@ -121,4 +121,33 @@ public interface ApiPaths {
 	 * CartaRequestDTO nel body): inserisce la carta e ne scrive l'id su CONTO.ID_CARTA.
 	 */
 	String CREA_CARTA = "/creaCarta";
+
+	/**
+	 * Base path della risorsa MANDATO: endpoint ESTERNO (server-to-server), consumato
+	 * da un sistema terzo (es. la libreria) e non dal frontend. Come PAGAMENTI_CARTA
+	 * il chiamante e' una macchina autenticata per CARTA (sottoscrizione) o per RUM
+	 * (addebito), non un Utente con emailChiamante.
+	 */
+	String MANDATI = "/mandati";
+
+	/**
+	 * Sotto-path per la SOTTOSCRIZIONE del mandato (POST, PagamentoRequestDTO con
+	 * tipo=RID_SOTTOSCRIZIONE nel body): verifica la carta e crea il mandato,
+	 * rispondendo col RUM.
+	 */
+	String CREA_MANDATO = "/creaMandato";
+
+	/**
+	 * Sotto-path per l'ADDEBITO mensile (POST, PagamentoRequestDTO con tipo=RID_ADDEBITO
+	 * e il RUM nel body): addebita l'importo del mandato sul conto della carta associata.
+	 */
+	String ADDEBITA_MANDATO = "/addebita";
+
+	/**
+	 * Sotto-path per l'AGGIORNAMENTO dello STATO del mandato (POST,
+	 * PagamentoRequestDTO col solo RUM nel body): REVOCA il mandato portandolo allo
+	 * stato REVOCATO, scrivendo la sola colonna ID_STATO_MANDATO. Il RUM (gia' nel
+	 * fat DTO, univoco) identifica e autentica, come per l'addebito.
+	 */
+	String AGGIORNA_STATO_MANDATO = "/aggiornaStato";
 }

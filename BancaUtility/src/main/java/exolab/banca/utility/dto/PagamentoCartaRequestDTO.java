@@ -11,7 +11,7 @@ package exolab.banca.utility.dto;
  * TODO idempotenza: aggiungere riferimentoEsterno (String, obbligatorio) + colonna
  * RIFERIMENTO_ESTERNO UNIQUE su MOVIMENTO. Senza, un retry del chiamante raddoppia l'addebito.
  */
-public class PagamentoCartaRequestDTO {
+public class PagamentoCartaRequestDTO implements CredenzialiCarta {
 
 	// ── credenziali carta ────────────────────────────────────────────────────
 	private String numeroCarta;

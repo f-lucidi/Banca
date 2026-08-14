@@ -1,7 +1,6 @@
 package exolab.banca.controller.interfaces;
 
 import java.util.List;
-import java.util.Optional;
 
 import javax.ejb.Local;
 
@@ -40,7 +39,7 @@ public interface IContoController {
 
 	Conto caricaPerIban(SqlSession sessione, String iban) throws BusinessException;
 
-	Optional<Conto> caricaPerCarta(SqlSession sessione, Integer idCarta) throws BusinessException;
+	Conto caricaPerCarta(SqlSession sessione, Integer idCarta) throws BusinessException;
 
 	// insert/update/disattiva NON sono qui: sono stati inlinati nelle rispettive teste
 	// (creaConto/aggiornaConto/disattivaConto), che erano i loro unici chiamati.

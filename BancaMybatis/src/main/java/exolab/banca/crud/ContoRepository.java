@@ -1,7 +1,6 @@
 package exolab.banca.crud;
 
 import java.util.List;
-import java.util.Optional;
 
 import org.apache.ibatis.exceptions.PersistenceException;
 import org.apache.ibatis.session.SqlSession;
@@ -75,17 +74,24 @@ public class ContoRepository {
 	}
 
 	/**
-	 * Lookup del conto per ID_CARTA (serve al pagamento con carta: dalla carta si
-	 * risale al conto da addebitare). ID_CARTA e' UNIQUE -> al piu' un conto. A
-	 * differenza di findById/findByIban, sul non trovato NON lancia 404 e NON ritorna
-	 * null: ritorna un {@link Optional} VUOTO. Una carta valida puo' non avere un conto
-	 * associato (id_carta e' nullable), ed e' la testa a decidere il messaggio - qui non
-	 * e' un 404 REST. Gli errori tecnici diventano BusinessException (500).
+	 * Lookup del conto per ID_CARTA (dalla carta si risale al conto da addebitare).
+	 * ID_CARTA e' UNIQUE -> al piu' un conto. Come findById/findByIban, sul non trovato
+	 * LANCIA EntitaNonTrovataException (404): il chiamante ha gia' verificato le
+	 * credenziali carta, quindi il 404 non fa da oracolo. Gli errori tecnici diventano
+	 * BusinessException (500).
 	 */
-	public Optional<Conto> findByIdCarta(SqlSession sessione, Integer idCarta) throws BusinessException {
+	public Conto findByIdCarta(SqlSession sessione, Integer idCarta) throws BusinessException {
 		log.debug("[ContoRepository] findByIdCarta - START, idCarta={}", idCarta);
 		try {
-			return Optional.ofNullable(getMapper(sessione).findByIdCarta(idCarta));
+			Conto conto = getMapper(sessione).findByIdCarta(idCarta);
+			if (null == conto) {
+				log.debug("[ContoRepository] findByIdCarta - nessun conto per la carta {}", idCarta);
+				throw new EntitaNonTrovataException("Nessun conto associato alla carta " + idCarta);
+			}
+			return conto;
+		} catch (BusinessException eccezione) {
+			// EntitaNonTrovataException (404) rilanciata intatta, non trattata come errore tecnico
+			throw eccezione;
 		} catch (Exception eccezione) {
 			log.error("[ContoRepository] findByIdCarta - ERRORE", eccezione);
 			throw new BusinessException("Errore durante il recupero del conto per carta " + idCarta, eccezione);

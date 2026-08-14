@@ -30,9 +30,9 @@ public interface ICommonController {
 
 	MovimentoResponseDTO creaMovimento(MovimentoRequestDTO richiestaMovimentoDTO) throws BusinessException;
 
-	MovimentoResponseDTO eseguiPagamento(PagamentoRequestDTO richiestaPagamentoDTO) throws BusinessException;
+	Object eseguiPagamento(PagamentoRequestDTO richiestaPagamentoDTO) throws BusinessException;
 
 	DashboardResponseDTO getDashboard(String emailChiamante, Integer offset, Integer limite) throws BusinessException;
-	
+
 	PagamentoCartaResponseDTO eseguiPagamentoCarta(PagamentoCartaRequestDTO richiestaPagamentoCartaDTO) throws BusinessException;
 }

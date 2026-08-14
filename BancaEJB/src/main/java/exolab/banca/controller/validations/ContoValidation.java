@@ -30,10 +30,12 @@ import exolab.banca.utility.errors.ValidazioneException;
  * </ul>
  * Il saldo NON si valida (lo gestisce il server).
  *
- * Tutte RICEVONO dal chiamante la lista degli errori gia' inizializzata, vi
- * ACCUMULANO dentro e in fondo al metodo LANCIANO da sole: il controller non fa
- * nessun {@code isEmpty()}. Cambia solo la NATURA dell'errore, che dipende da
- * cosa si sta valutando:
+ * Le validazioni ad ACCUMULO RICEVONO dal chiamante la lista degli errori gia'
+ * inizializzata, vi ACCUMULANO dentro e in fondo al metodo LANCIANO da sole: il
+ * controller non fa nessun {@code isEmpty()}. Fa eccezione {@link #validaContoAttivo},
+ * che e' una GUARDIA fail-fast: non riceve la lista e lancia sul solo stato del conto
+ * (vedi il suo javadoc). Cambia solo la NATURA dell'errore, che dipende da cosa si sta
+ * valutando:
  * <ul>
  * <li>le tre validazioni della RICHIESTA ({@link #validaConto},
  * {@link #validaContoUpdate}, {@link #validaSostanziale}) lanciano
@@ -125,7 +127,8 @@ public class ContoValidation {
 	 * come validaCongruenza per l'utente, e' una condizione di merito sull'entity e
 	 * non sulla forma della richiesta - per questo prende il Conto e non il DTO.
 	 *
-	 * LANCIA da sola come tutte le altre validazioni, ma con
+	 * GUARDIA FAIL-FAST: non accumula come le validazioni di richiesta, non riceve la
+	 * lista degli errori e lancia da se' sul solo stato del conto, con
 	 * TipoErrore.VIOLAZIONE_VINCOLO (409), non VALIDAZIONE (400): la richiesta e'
 	 * ben formata e il chiamante e' autorizzato, e' lo STATO della risorsa a
 	 * rendere l'operazione impossibile. 409 e non 403 perche' il conto puo'
@@ -136,16 +139,21 @@ public class ContoValidation {
 	 * l'id - il titolare lo conosce sempre - potrebbe chiamare l'operazione lo
 	 * stesso.
 	 */
-	public static void validaContoAttivo(Conto conto, List<String> errori) throws ValidazioneException {
+	public static void validaContoAttivo(Conto conto) throws ValidazioneException {
+		// GUARDIA BLOCCANTE, non validazione ad accumulo: non riceve la lista degli
+		// errori e lancia sul PROPRIO controllo, mai su errori altrui. Lo stato del
+		// conto e' una precondizione dell'operazione - va verificata PRIMA del merito
+		// (capienza), e se il conto e' spento non ha senso continuare. Agganciarla alla
+		// lista condivisa la renderebbe dipendente dagli errori di merito accumulati da
+		// altri validatori, tradendone la natura di guardia.
+		//
 		// conto o stato non valorizzati -> trattato come ATTIVO: ID_STATO e' NOT NULL
 		// sul DB, quindi un null qui e' un difetto di mappatura (una select che non
 		// joina STATO) e non deve bloccare un'operazione su un conto buono
 		if (null != conto && null != conto.getStato() && StatoCostanti.DISATTIVATO.equals(conto.getStato().getId())) {
 			log.debug("[ContoValidation] validaContoAttivo - conto {} disattivato: respinto", conto.getId());
-			errori.add("Il conto " + conto.getIban() + " e' disattivato");
-		}
-		if (!errori.isEmpty()) {
-			throw new ValidazioneException(TipoErrore.VIOLAZIONE_VINCOLO, errori);
+			throw new ValidazioneException(TipoErrore.VIOLAZIONE_VINCOLO,
+					"Il conto " + conto.getIban() + " e' disattivato");
 		}
 	}
 

@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+  PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!-- namespace = interfaccia mapper collegata a questo XML -->
+<mapper namespace="exolab.banca.mapper.MandatoMapper">
+
+	<!-- INSERT mandato: id_stato_mandato lo decide il controller (ATTIVO alla 
+		create), data_sottoscrizione la valorizza il server. ultimo_mese_addebitato 
+		NON e' nella lista -> resta null (colonna nullable). useGeneratedKeys riporta 
+		l'ID sull'oggetto. -->
+	<insert id="insert" parameterType="exolab.banca.model.Mandato"
+		useGeneratedKeys="true" keyProperty="id" keyColumn="ID">
+		INSERT INTO mandato
+		(RUM, ID_CARTA, IMPORTO_MENSILE, ID_STATO_MANDATO,
+		DATA_SOTTOSCRIZIONE)
+		VALUES(
+		#{rum},
+		#{carta.id},
+		#{importoMensile},
+		#{idStatoMandato},
+		#{dataSottoscrizione,jdbcType=TIMESTAMP}
+		)
+	</insert>
+
+	<!-- Lookup per RUM: entrypoint dell'addebito mensile. Stesso stile di findByNumeroCarta 
+		(alias di tabella SENZA 'AS', 'AS' solo sulle colonne). Join fino all'intestatario 
+		della carta cosi' il resultMap porta la carta completa. -->
+	<select id="findByRum" resultMap="mandatoMap"
+		parameterType="String">
+		SELECT
+		m.ID AS mandato_ID,
+		m.RUM AS mandato_RUM,
+		m.IMPORTO_MENSILE AS mandato_IMPORTO_MENSILE,
+		m.ID_STATO_MANDATO AS
+		mandato_ID_STATO_MANDATO,
+		m.DATA_SOTTOSCRIZIONE AS
+		mandato_DATA_SOTTOSCRIZIONE,
+
+		c.ID AS carta_ID,
+		c.NUMERO_CARTA AS
+		carta_NUMERO_CARTA,
+		c.PIN AS carta_PIN,
+		c.CVV AS carta_CVV,
+		c.DATA_SCADENZA AS carta_DATA_SCADENZA,
+
+		ui.ID AS intestatario_ID,
+		ui.NOME AS intestatario_NOME,
+		ui.COGNOME AS intestatario_COGNOME
+		FROM
+		mandato m
+		JOIN carta c ON m.ID_CARTA = c.ID
+		JOIN utente ui ON
+		c.ID_UTENTE_INTESTATARIO = ui.ID
+		WHERE m.RUM = #{rum}
+	</select>
+
+	<!-- Aggiorna il SOLO stato del mandato, individuato per RUM. E' l'unico 
+		punto in cui ID_STATO_MANDATO viene scritta dopo l'insert (come conto.xml 
+		aggiornaStato, ma qui la chiave e' il RUM). Lo stato di destinazione arriva 
+		come parametro dal controller (StatoMandatoCostanti). -->
+	<update id="aggiornaStato">
+		UPDATE mandato SET
+		ID_STATO_MANDATO=#{idStato}
+		WHERE RUM=#{rum}
+	</update>
+
+	<!-- scalari del mandato + association carta (con il suo intestatario), 
+		come Conto mappa la sua carta. -->
+	<resultMap id="mandatoMap" type="exolab.banca.model.Mandato">
+		<id property="id" column="mandato_ID" />
+		<result property="rum" column="mandato_RUM" />
+		<result property="importoMensile"
+			column="mandato_IMPORTO_MENSILE" />
+		<result property="idStatoMandato"
+			column="mandato_ID_STATO_MANDATO" />
+		<result property="dataSottoscrizione"
+			column="mandato_DATA_SOTTOSCRIZIONE" />
+
+		<association property="carta"
+			javaType="exolab.banca.model.Carta">
+			<id property="id" column="carta_ID" />
+			<result property="numeroCarta" column="carta_NUMERO_CARTA" />
+			<result property="pin" column="carta_PIN" />
+			<result property="cvv" column="carta_CVV" />
+			<result property="dataScadenza" column="carta_DATA_SCADENZA" />
+
+			<association property="intestatario"
+				javaType="exolab.banca.model.Utente">
+				<id property="id" column="intestatario_ID" />
+				<result property="nome" column="intestatario_NOME" />
+				<result property="cognome" column="intestatario_COGNOME" />
+			</association>
+		</association>
+	</resultMap>
+
+</mapper>

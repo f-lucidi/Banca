@@ -11,6 +11,7 @@ import org.apache.logging.log4j.Logger;
 import exolab.banca.model.Carta;
 import exolab.banca.utility.constants.RegexCostanti;
 import exolab.banca.utility.dto.CartaRequestDTO;
+import exolab.banca.utility.dto.CredenzialiCarta;
 import exolab.banca.utility.dto.PagamentoCartaRequestDTO;
 import exolab.banca.utility.errors.ValidazioneException;
 
@@ -96,11 +97,66 @@ public class CartaValidation {
 	}
 
 	/**
-	 * Validazione SINTATTICA del pagamento con carta: sola FORMA del payload, senza
-	 * toccare il DB. Controlli INDIPENDENTI, un if ciascuno, cosi' chi sbaglia piu'
-	 * campi se li vede dire tutti insieme; l'else if compare solo dentro la coppia
-	 * presenza -> formato sullo STESSO campo. Accumula e ritorna la lista: decide
-	 * il controller (400).
+	 * Validazione dei soli CAMPI CARTA (presenza + formato): condivisa da chiunque
+	 * riceva credenziali carta in ingresso - pagamento con carta e sottoscrizione
+	 * mandato. Controlli INDIPENDENTI, un if ciascuno, cosi' chi sbaglia piu' campi
+	 * se li vede dire tutti insieme; l'else if solo dentro la coppia presenza ->
+	 * formato sullo STESSO campo. ACCUMULA e ritorna la lista: decide il controller.
+	 * Assume richiesta NON null: il null del DTO intero lo gestisce il chiamante, che
+	 * conosce il nome del suo payload.
+	 */
+	public static List<String> validaCampiCarta(CredenzialiCarta richiesta, List<String> errori)
+			throws ValidazioneException {
+		try {
+			log.debug("[CartaValidation] validaCampiCarta - START");
+			// numero carta: presenza, poi formato (13-19 cifre)
+			if (null == richiesta.getNumeroCarta() || richiesta.getNumeroCarta().trim().isEmpty()) {
+				errori.add("carta: numero non valorizzato");
+			} else if (!NUMERO_CARTA.matcher(richiesta.getNumeroCarta().trim()).matches()) {
+				errori.add("carta: numero non valido");
+			}
+			// pin: presenza, poi formato (5 cifre)
+			if (null == richiesta.getPin() || richiesta.getPin().trim().isEmpty()) {
+				errori.add("carta: pin non valorizzato");
+			} else if (!PIN.matcher(richiesta.getPin().trim()).matches()) {
+				errori.add("carta: pin non valido");
+			}
+			// cvv: presenza, poi formato (3 cifre)
+			if (null == richiesta.getCvv() || richiesta.getCvv().trim().isEmpty()) {
+				errori.add("carta: cvv non valorizzato");
+			} else if (!CVV.matcher(richiesta.getCvv().trim()).matches()) {
+				errori.add("carta: cvv non valido");
+			}
+			// data scadenza: presenza, poi formato (MM/AAAA)
+			if (null == richiesta.getDataScadenza() || richiesta.getDataScadenza().trim().isEmpty()) {
+				errori.add("carta: data scadenza non valorizzata");
+			} else if (!DATA_SCADENZA.matcher(richiesta.getDataScadenza().trim()).matches()) {
+				errori.add("carta: data scadenza non valida");
+			}
+			// nome intestatario: presenza, poi formato (lettere, spazi, apostrofo)
+			if (null == richiesta.getNomeIntestatario() || richiesta.getNomeIntestatario().trim().isEmpty()) {
+				errori.add("carta: nome intestatario non valorizzato");
+			} else if (!NOME.matcher(richiesta.getNomeIntestatario().trim()).matches()) {
+				errori.add("carta: nome intestatario non valido");
+			}
+			// cognome intestatario: presenza, poi formato (stessa regex del nome)
+			if (null == richiesta.getCognomeIntestatario() || richiesta.getCognomeIntestatario().trim().isEmpty()) {
+				errori.add("carta: cognome intestatario non valorizzato");
+			} else if (!NOME.matcher(richiesta.getCognomeIntestatario().trim()).matches()) {
+				errori.add("carta: cognome intestatario non valido");
+			}
+		} catch (Exception eccezione) {
+			log.error("errore tecnico durante la validazione dei campi carta", eccezione);
+			throw new ValidazioneException("errore inatteso in fase di validazione", eccezione);
+		}
+		return errori;
+	}
+
+	/**
+	 * Validazione SINTATTICA del pagamento con carta: i campi carta comuni
+	 * ({@link #validaCampiCarta}) piu' l'importo, che e' specifico del pagamento (una
+	 * tantum, sempre positivo). Il null del DTO intero si intercetta qui - leggere i
+	 * getter su null darebbe NPE - con il messaggio proprio di questo payload.
 	 */
 	public static List<String> validaSintattica(PagamentoCartaRequestDTO richiestaPagamentoCartaDTO,
 			List<String> errori) throws ValidazioneException {
@@ -113,46 +169,8 @@ public class CartaValidation {
 				errori.add("Richiesta pagamento carta non valorizzata");
 				return errori;
 			}
-			// numero carta: presenza, poi formato (13-19 cifre)
-			if (null == richiestaPagamentoCartaDTO.getNumeroCarta()
-					|| richiestaPagamentoCartaDTO.getNumeroCarta().trim().isEmpty()) {
-				errori.add("carta: numero non valorizzato");
-			} else if (!NUMERO_CARTA.matcher(richiestaPagamentoCartaDTO.getNumeroCarta().trim()).matches()) {
-				errori.add("carta: numero non valido");
-			}
-			// pin: presenza, poi formato (5 cifre)
-			if (null == richiestaPagamentoCartaDTO.getPin() || richiestaPagamentoCartaDTO.getPin().trim().isEmpty()) {
-				errori.add("carta: pin non valorizzato");
-			} else if (!PIN.matcher(richiestaPagamentoCartaDTO.getPin().trim()).matches()) {
-				errori.add("carta: pin non valido");
-			}
-			// cvv: presenza, poi formato (3 cifre)
-			if (null == richiestaPagamentoCartaDTO.getCvv() || richiestaPagamentoCartaDTO.getCvv().trim().isEmpty()) {
-				errori.add("carta: cvv non valorizzato");
-			} else if (!CVV.matcher(richiestaPagamentoCartaDTO.getCvv().trim()).matches()) {
-				errori.add("carta: cvv non valido");
-			}
-			// data scadenza: presenza, poi formato (MM/AAAA)
-			if (null == richiestaPagamentoCartaDTO.getDataScadenza()
-					|| richiestaPagamentoCartaDTO.getDataScadenza().trim().isEmpty()) {
-				errori.add("carta: data scadenza non valorizzata");
-			} else if (!DATA_SCADENZA.matcher(richiestaPagamentoCartaDTO.getDataScadenza().trim()).matches()) {
-				errori.add("carta: data scadenza non valida");
-			}
-			// nome intestatario: presenza, poi formato (lettere, spazi, apostrofo)
-			if (null == richiestaPagamentoCartaDTO.getNomeIntestatario()
-					|| richiestaPagamentoCartaDTO.getNomeIntestatario().trim().isEmpty()) {
-				errori.add("carta: nome intestatario non valorizzato");
-			} else if (!NOME.matcher(richiestaPagamentoCartaDTO.getNomeIntestatario().trim()).matches()) {
-				errori.add("carta: nome intestatario non valido");
-			}
-			// cognome intestatario: presenza, poi formato (stessa regex del nome)
-			if (null == richiestaPagamentoCartaDTO.getCognomeIntestatario()
-					|| richiestaPagamentoCartaDTO.getCognomeIntestatario().trim().isEmpty()) {
-				errori.add("carta: cognome intestatario non valorizzato");
-			} else if (!NOME.matcher(richiestaPagamentoCartaDTO.getCognomeIntestatario().trim()).matches()) {
-				errori.add("carta: cognome intestatario non valido");
-			}
+			// campi carta comuni
+			validaCampiCarta(richiestaPagamentoCartaDTO, errori);
 			// importo: presente e strettamente positivo (il segno lo mette il tipo
 			// transazione)
 			if (null == richiestaPagamentoCartaDTO.getImporto()) {
@@ -160,11 +178,10 @@ public class CartaValidation {
 			} else if (richiestaPagamentoCartaDTO.getImporto() <= 0) {
 				errori.add("carta: importo deve essere positivo");
 			}
+			return errori;
 		} catch (Exception eccezione) {
-			log.error("errore tecnico durante la validazione sintattica del pagamento carta", eccezione);
-			throw new ValidazioneException("errore inatteso in fase di validazione", eccezione);
+			throw new ValidazioneException("errore inatteso in validaSintattica");
 		}
-		return errori;
 	}
 
 	/**
@@ -183,26 +200,26 @@ public class CartaValidation {
 	 * dopo la sintattica) sta a sinistra dell'equals, cosi' un campo null a DB e'
 	 * un mismatch e non un NPE.
 	 */
-	public static boolean controlloCredenzialiValide(PagamentoCartaRequestDTO richiestaPagamentoCartaDTO, Carta carta)
+	public static boolean controlloCredenzialiValide(CredenzialiCarta richiesta, Carta carta)
 			throws ValidazioneException {
 		try {
 			log.debug("[CartaValidation] credenzialiValide - START");
 			// pin e cvv: confronto esatto
-			if (!richiestaPagamentoCartaDTO.getPin().trim().equals(carta.getPin())) {
+			if (!richiesta.getPin().trim().equals(carta.getPin())) {
 				return false;
-			} else if (!richiestaPagamentoCartaDTO.getCvv().trim().equals(carta.getCvv())) {
+			} else if (!richiesta.getCvv().trim().equals(carta.getCvv())) {
 				return false;
 			}
 			// nome e cognome dell'intestatario: trim + minuscole per il confronto
-			else if (!richiestaPagamentoCartaDTO.getNomeIntestatario().trim().toLowerCase()
+			else if (!richiesta.getNomeIntestatario().trim().toLowerCase()
 					.equals(carta.getIntestatario().getNome().trim().toLowerCase())) {
 				return false;
-			} else if (!richiestaPagamentoCartaDTO.getCognomeIntestatario().trim().toLowerCase()
+			} else if (!richiesta.getCognomeIntestatario().trim().toLowerCase()
 					.equals(carta.getIntestatario().getCognome().trim().toLowerCase())) {
 				return false;
 			}
 			// scadenza: mese/anno inviato == mese/anno a DB
-			YearMonth scadenzaInviata = YearMonth.parse(richiestaPagamentoCartaDTO.getDataScadenza().trim(),
+			YearMonth scadenzaInviata = YearMonth.parse(richiesta.getDataScadenza().trim(),
 					SCADENZA_MM_AAAA);
 			YearMonth scadenzaCarta = YearMonth.of(carta.getDataScadenza().getYear(),
 					carta.getDataScadenza().getMonthValue());

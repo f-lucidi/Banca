@@ -3,8 +3,7 @@
 # Docker Hub, NON le costruisce. Nessun sorgente, nessun Maven, nessuna cartella
 # db/ o docker/ da portarsi dietro. I colleghi hanno bisogno SOLO di questo file.
 #
-# Uso:  docker compose -f docker-compose.dist.yml up
-#   (o rinominalo in docker-compose.yml e lancia:  docker compose up)
+# Uso:  docker compose up
 #
 # L'API risponde su: http://localhost:8080/banca/api/...
 # =============================================================================

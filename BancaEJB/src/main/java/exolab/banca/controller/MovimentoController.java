@@ -107,7 +107,6 @@ public class MovimentoController extends SqlSessionHandler implements IMovimento
 	 */
 	public MovimentoResponseDTO getMovimentoById(Integer id, String emailChiamante) throws BusinessException {
 		log.debug("inizio metodo getMovimentoById, id={}", id);
-		List<String> erroriValidazione = new ArrayList<>();
 		try {
 			// identifica PRIMA di caricare il movimento: a un non autorizzato non si rivela
 			// se quell'id esiste (403, non 404)
@@ -128,8 +127,8 @@ public class MovimentoController extends SqlSessionHandler implements IMovimento
 			} else {
 				// il conto e' gia' stato riconosciuto come SUO: dirgli che e' disattivato
 				// non rivela nulla che non sappia
-				// lancia da sola (409) se il conto e' disattivato: niente isEmpty() qui
-				ContoValidation.validaContoAttivo(movimentoTrovato.getConto(), erroriValidazione);
+				// guardia (409): lancia da se' se il conto e' disattivato
+				ContoValidation.validaContoAttivo(movimentoTrovato.getConto());
 			}
 			return MovimentoConverter.convertiMovimentoInResponse(movimentoTrovato);
 		} catch (BusinessException eccezione) {

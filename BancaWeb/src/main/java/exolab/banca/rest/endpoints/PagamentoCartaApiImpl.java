@@ -25,6 +25,17 @@ import exolab.banca.utility.errors.BusinessException;
 public class PagamentoCartaApiImpl implements PagamentoCartaApi {
 	private static final Logger log = LogManager.getLogger(PagamentoCartaApiImpl.class);
 
+	/**
+	 * Esito OPACO verso il consumer esterno: qualunque sia la natura del rifiuto
+	 * (carta non valida, conto assente/disattivato, fondi insufficienti, guasto
+	 * tecnico) il client riceve SEMPRE questo messaggio. E' un endpoint server-to-server
+	 * per un terzo: dirgli PERCHE' e' fallito lo farebbe da oracolo (chi indovina un
+	 * numero carta capirebbe dal messaggio se esiste, se ha saldo, ...). Il motivo vero
+	 * resta DOVE serve - nei log - inciso dalle *Validation e dalla testa; qui, al
+	 * confine, si tiene solo l'esito.
+	 */
+	private static final String MESSAGGIO_RIFIUTO = "TRANSAZIONE RIFIUTATA";
+
 	// verifica carta + addebito sul conto: cross-aggregato, lo orchestra la testa
 	@Inject
 	private ICommonController commonController;
@@ -37,9 +48,16 @@ public class PagamentoCartaApiImpl implements PagamentoCartaApi {
 			// 201 Created: l'addebito e' un movimento nuovo
 			return CostruttoreRisposta.build(movimento, HttpURLConnection.HTTP_CREATED);
 		} catch (BusinessException eccezione) {
-			return CostruttoreRisposta.buildRisposta(eccezione.getMessage(), eccezione.getTipo().getStatusCode());
+			// il PERCHE' vero lo logga gia' la testa; qui si annota l'esito al confine e
+			// si risponde OPACO. Lo status di un rifiuto di business e' SEMPRE 400, a
+			// prescindere dalla natura (VALIDAZIONE, VIOLAZIONE_VINCOLO, ...): anche il
+			// codice HTTP, come il messaggio, non deve far da oracolo al consumer. Il 500
+			// resta al solo guasto tecnico (sotto), cosi' il terzo distingue "riprova".
+			log.warn("createPagamentoCarta rifiutato ({}): {}", eccezione.getTipo(), eccezione.getMessage());
+			return CostruttoreRisposta.buildRisposta(MESSAGGIO_RIFIUTO, HttpURLConnection.HTTP_BAD_REQUEST);
 		} catch (Exception eccezione) {
-			return CostruttoreRisposta.buildRisposta("errore lato server", HttpURLConnection.HTTP_INTERNAL_ERROR);
+			log.error("errore inatteso in createPagamentoCarta", eccezione);
+			return CostruttoreRisposta.buildRisposta(MESSAGGIO_RIFIUTO, HttpURLConnection.HTTP_INTERNAL_ERROR);
 		}
 	}
 }
