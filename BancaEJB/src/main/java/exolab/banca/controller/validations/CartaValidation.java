@@ -22,7 +22,7 @@ import exolab.banca.utility.errors.ValidazioneException;
  * regex + importo positivo): ACCUMULA gli errori nella lista e la RITORNA, come
  * tutte le altre *Validation - e' il controller a fare {@code size()} e a
  * lanciare il 400. Il formato si puo' elencare per esteso perche' NON rivela se
- * una carta esiste; la verifica delle CREDENZIALI (pin/cvv/scadenza/nome) e'
+ * una carta esiste; la verifica delle CREDENZIALI (cvv/scadenza/nome) e'
  * un'altra cosa e va a parte, con esito OPACO.
  */
 public class CartaValidation {
@@ -101,9 +101,9 @@ public class CartaValidation {
 	 * riceva credenziali carta in ingresso - pagamento con carta e sottoscrizione
 	 * mandato. Controlli INDIPENDENTI, un if ciascuno, cosi' chi sbaglia piu' campi
 	 * se li vede dire tutti insieme; l'else if solo dentro la coppia presenza ->
-	 * formato sullo STESSO campo. ACCUMULA e ritorna la lista: decide il controller.
-	 * Assume richiesta NON null: il null del DTO intero lo gestisce il chiamante, che
-	 * conosce il nome del suo payload.
+	 * formato sullo STESSO campo. ACCUMULA e ritorna la lista: decide il
+	 * controller. Assume richiesta NON null: il null del DTO intero lo gestisce il
+	 * chiamante, che conosce il nome del suo payload.
 	 */
 	public static List<String> validaCampiCarta(CredenzialiCarta richiesta, List<String> errori)
 			throws ValidazioneException {
@@ -115,12 +115,8 @@ public class CartaValidation {
 			} else if (!NUMERO_CARTA.matcher(richiesta.getNumeroCarta().trim()).matches()) {
 				errori.add("carta: numero non valido");
 			}
-			// pin: presenza, poi formato (5 cifre)
-			if (null == richiesta.getPin() || richiesta.getPin().trim().isEmpty()) {
-				errori.add("carta: pin non valorizzato");
-			} else if (!PIN.matcher(richiesta.getPin().trim()).matches()) {
-				errori.add("carta: pin non valido");
-			}
+			// pin: NON piu' verificato per i pagamenti/mandato (la verifica del titolare
+			// avviene ora via OTP). Resta solo alla creazione carta (validaSintatticaCreazione).
 			// cvv: presenza, poi formato (3 cifre)
 			if (null == richiesta.getCvv() || richiesta.getCvv().trim().isEmpty()) {
 				errori.add("carta: cvv non valorizzato");
@@ -154,11 +150,12 @@ public class CartaValidation {
 
 	/**
 	 * Validazione SINTATTICA del pagamento con carta: i campi carta comuni
-	 * ({@link #validaCampiCarta}) piu' l'importo, che e' specifico del pagamento (una
-	 * tantum, sempre positivo). Il null del DTO intero si intercetta qui - leggere i
-	 * getter su null darebbe NPE - con il messaggio proprio di questo payload.
+	 * ({@link #validaCampiCarta}) piu' l'importo, che e' specifico del pagamento
+	 * (una tantum, sempre positivo). Il null del DTO intero si intercetta qui -
+	 * leggere i getter su null darebbe NPE - con il messaggio proprio di questo
+	 * payload.
 	 */
-	public static List<String> validaSintattica(PagamentoCartaRequestDTO richiestaPagamentoCartaDTO,
+	public static List<String> validaSintatticaPagamentoCarta(PagamentoCartaRequestDTO richiestaPagamentoCartaDTO,
 			List<String> errori) throws ValidazioneException {
 		try {
 			log.debug("[CartaValidation] validaSintattica - START");
@@ -169,8 +166,13 @@ public class CartaValidation {
 				errori.add("Richiesta pagamento carta non valorizzata");
 				return errori;
 			}
-			// campi carta comuni
-			validaCampiCarta(richiestaPagamentoCartaDTO, errori);
+			// blocco carta annidato: null-check PRIMA di delegare (validaCampiCarta legge i
+			// getter, su carta null darebbe NPE)
+			else if (null == richiestaPagamentoCartaDTO.getCarta()) {
+				errori.add("carta: dati carta non valorizzati");
+			} else {
+				validaCampiCarta(richiestaPagamentoCartaDTO.getCarta(), errori);
+			}
 			// importo: presente e strettamente positivo (il segno lo mette il tipo
 			// transazione)
 			if (null == richiestaPagamentoCartaDTO.getImporto()) {
@@ -180,21 +182,21 @@ public class CartaValidation {
 			}
 			return errori;
 		} catch (Exception eccezione) {
-			throw new ValidazioneException("errore inatteso in validaSintattica");
+			throw new ValidazioneException("errore inatteso in validaSintattica", eccezione);
 		}
 	}
 
 	/**
 	 * Verifica delle CREDENZIALI della carta: esito OPACO (boolean), da chiamare
 	 * DOPO validaSintattica (che gia' garantisce presenza e formato dei campi).
-	 * Confronta pin, cvv, scadenza e nome/cognome dell'intestatario con quelli a
+	 * Confronta cvv, scadenza e nome/cognome dell'intestatario con quelli a
 	 * DB, piu' la non-scadenza. Ritorna true SOLO se tutto combacia; su QUALSIASI
 	 * discrepanza false, senza dire quale - il controller traduce il false
 	 * nell'unico messaggio "dati carta non validi", per non fare da oracolo a chi
 	 * indovina. Diversa dalle altre *Validation proprio per questo: niente lista,
 	 * un solo booleano.
 	 *
-	 * Confronti: pin/cvv esatti (String, zeri iniziali preservati); nome/cognome
+	 * Confronti: cvv esatto (String, zeri iniziali preservati); nome/cognome
 	 * normalizzati (trim + minuscole, accenti NON pieghati: "Jose'" != "José");
 	 * scadenza a MESE/ANNO (il DTO non ha il giorno). Il valore del DTO (mai null
 	 * dopo la sintattica) sta a sinistra dell'equals, cosi' un campo null a DB e'
@@ -204,10 +206,8 @@ public class CartaValidation {
 			throws ValidazioneException {
 		try {
 			log.debug("[CartaValidation] credenzialiValide - START");
-			// pin e cvv: confronto esatto
-			if (!richiesta.getPin().trim().equals(carta.getPin())) {
-				return false;
-			} else if (!richiesta.getCvv().trim().equals(carta.getCvv())) {
+			// cvv: confronto esatto (il pin non si verifica piu': ci pensa l'OTP)
+			if (!richiesta.getCvv().trim().equals(carta.getCvv())) {
 				return false;
 			}
 			// nome e cognome dell'intestatario: trim + minuscole per il confronto
@@ -219,8 +219,7 @@ public class CartaValidation {
 				return false;
 			}
 			// scadenza: mese/anno inviato == mese/anno a DB
-			YearMonth scadenzaInviata = YearMonth.parse(richiesta.getDataScadenza().trim(),
-					SCADENZA_MM_AAAA);
+			YearMonth scadenzaInviata = YearMonth.parse(richiesta.getDataScadenza().trim(), SCADENZA_MM_AAAA);
 			YearMonth scadenzaCarta = YearMonth.of(carta.getDataScadenza().getYear(),
 					carta.getDataScadenza().getMonthValue());
 			if (!scadenzaInviata.equals(scadenzaCarta)) {

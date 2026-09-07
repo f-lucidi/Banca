@@ -8,6 +8,7 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import exolab.banca.mapper.UtenteMapper;
+import exolab.banca.model.Chiamante;
 import exolab.banca.model.Utente;
 import exolab.banca.utility.errors.BusinessException;
 import exolab.banca.utility.errors.TipoErrore;
@@ -91,6 +92,25 @@ public class UtenteRepository {
 		} catch (Exception eccezione) {
 			log.error("[UtenteRepository] findByCf - ERRORE", eccezione);
 			throw new BusinessException("Errore durante il recupero dell'utente per cf", eccezione);
+		}
+	}
+
+	/**
+	 * IDENTIFICAZIONE del chiamante per codice account, con congruenza dell'email:
+	 * ritorna il {@link Chiamante} (id, ruolo, stato) SOLO se codice ed email
+	 * appartengono allo stesso utente, altrimenti {@code null} (opaco). Proiezione
+	 * minima: niente PII, niente password. Come findByEmail NON lancia
+	 * EntitaNonTrovataException; solo gli errori tecnici diventano BusinessException
+	 * (500).
+	 */
+	public Chiamante findChiamanteByCodiceAccountEmail(SqlSession sessione, String codiceAccount, String email)
+			throws BusinessException {
+		log.debug("[UtenteRepository] findChiamanteByCodiceAccountEmail - START, codiceAccount={}", codiceAccount);
+		try {
+			return getMapper(sessione).findChiamanteByCodiceAccountEmail(codiceAccount, email);
+		} catch (Exception eccezione) {
+			log.error("[UtenteRepository] findChiamanteByCodiceAccountEmail - ERRORE", eccezione);
+			throw new BusinessException("Errore durante l'identificazione del chiamante per codice account", eccezione);
 		}
 	}
 

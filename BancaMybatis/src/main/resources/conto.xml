@@ -15,26 +15,27 @@
 			#{iban},
 			#{carta.id,jdbcType=INTEGER},
 			#{utente.id},
-			#{dataUltimoAggiornamento}
+			SYSTIMESTAMP
 		)
 	</insert>
 
-	<!-- SALDO volutamente escluso dall'update. La
-	     DATA_ULTIMO_AGGIORNAMENTO invece si riscrive: ogni update e' un'attivita' sul conto. -->
+	<!-- SALDO volutamente escluso dall'update. La DATA_ULTIMO_AGGIORNAMENTO invece si
+	     riscrive: ogni update e' un'attivita' sul conto. La mette il DB (SYSTIMESTAMP),
+	     non il layer Java: unico orologio, valore atomico con la scrittura. -->
 	<update id="update" parameterType="exolab.banca.model.Conto">
 		UPDATE conto SET
 			IBAN=#{iban},
 			ID_CARTA=#{carta.id,jdbcType=INTEGER},
 			ID_UTENTE=#{utente.id},
-			DATA_ULTIMO_AGGIORNAMENTO=#{dataUltimoAggiornamento}
+			DATA_ULTIMO_AGGIORNAMENTO=SYSTIMESTAMP
 		WHERE ID=#{id}
 	</update>
 
-	<!-- Aggiorna il SOLO saldo -->
+	<!-- Aggiorna il SOLO saldo; il timestamp lo mette il DB (SYSTIMESTAMP). -->
 	<update id="aggiornaSaldo" parameterType="exolab.banca.model.Conto">
 		UPDATE conto SET
 			SALDO=#{saldo},
-			DATA_ULTIMO_AGGIORNAMENTO=#{dataUltimoAggiornamento}
+			DATA_ULTIMO_AGGIORNAMENTO=SYSTIMESTAMP
 		WHERE ID=#{id}
 	</update>
 
@@ -124,40 +125,33 @@
 		WHERE c.IBAN = #{iban}
 	</select>
 
-	<!-- SELECT findByIdCarta: dal pagamento con carta si risale al conto da addebitare.
-	     ID_CARTA e' UNIQUE -> al piu' un conto. -->
+	<!-- SELECT countByIban: esistenza IBAN senza caricare l'aggregato (pre-check
+	     anti-duplicato in creaConto). COUNT(*) torna sempre una riga con un numero
+	     (0/1, IBAN e' UNIQUE): niente null da interpretare. -->
+	<select id="countByIban" resultType="int" parameterType="String">
+		SELECT COUNT(*) FROM conto WHERE IBAN = #{iban}
+	</select>
+
+	<!-- SELECT findByIdCarta: dal pagamento con carta / addebito RID si risale al conto
+	     da addebitare. ID_CARTA e' UNIQUE -> al piu' un conto. Query SNELLA: carica SOLO
+	     cio' che serve a questi due flussi - id e SALDO del conto (capienza), STATO (conto
+	     attivo) e l'EMAIL del titolare (destinatario OTP del pagamento carta). Niente
+	     iban/anagrafica/carta/ruolo/stato-utente: il resultMap condiviso contoMap lascia a
+	     null le association non selezionate (utente porta solo id+email, stato solo id).
+	     utente_ID e stato_ID restano perche' sono l'<id> delle rispettive association:
+	     senza, MyBatis lascerebbe l'association a null (e utente.email sarebbe irraggiungibile). -->
 	<select id="findByIdCarta" resultMap="contoMap" parameterType="Integer">
 		SELECT
 			c.ID AS conto_ID,
-			c.IBAN AS conto_IBAN,
 			c.SALDO AS conto_SALDO,
-			c.DATA_ULTIMO_AGGIORNAMENTO AS conto_DATA_ULTIMO_AGGIORNAMENTO,
 
 			u.ID AS utente_ID,
-			u.NOME AS utente_NOME,
-			u.COGNOME AS utente_COGNOME,
 			u.EMAIL AS utente_EMAIL,
-			u.CF AS utente_CF,
 
-			r.ID AS ruolo_ID,
-			r.DESCRIZIONE AS ruolo_DESCRIZIONE,
-
-			ca.ID AS carta_ID,
-			ca.NUMERO_CARTA AS carta_NUMERO_CARTA,
-			ca.DATA_SCADENZA AS carta_DATA_SCADENZA,
-
-			s.ID AS stato_ID,
-			s.DESCRIZIONE_STATO AS stato_DESCRIZIONE_STATO,
-
-			su.ID AS utente_stato_ID,
-			su.DESCRIZIONE_STATO AS utente_stato_DESCRIZIONE_STATO
-
+			s.ID AS stato_ID
 		FROM conto c
 			JOIN utente u ON c.ID_UTENTE = u.ID
-			LEFT JOIN ruolo r ON u.ID_RUOLO = r.ID
-			LEFT JOIN carta ca ON c.ID_CARTA = ca.ID
 			LEFT JOIN stato s ON c.ID_STATO = s.ID
-			LEFT JOIN stato su ON u.ID_STATO = su.ID
 		WHERE c.ID_CARTA = #{idCarta}
 	</select>
 

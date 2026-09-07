@@ -15,7 +15,19 @@ package exolab.banca.utility.dto;
  */
 public class ChiamanteRequestDTO {
 
+	/**
+	 * Email del chiamante, usata come CROSS-CHECK di CONGRUENZA: da sola NON
+	 * identifica (lo fa il {@link #codiceAccount}), ma deve appartenere allo STESSO
+	 * utente del codice, altrimenti la richiesta e' respinta. Due identificatori che
+	 * devono coincidere sono piu' difficili da falsificare di uno solo: la
+	 * congruenza e' verificata nel lookup ({@code codice_account = ? AND email = ?}).
+	 */
 	private String emailChiamante;
+
+	// CODICE ACCOUNT del chiamante: identificatore PRIMARIO NUMERICO (vedi
+	// RegexCostanti.CODICE_ACCOUNT). Risolve l'identita'; l'email lo accompagna
+	// come controllo di congruenza.
+	private String codiceAccount;
 
 	public String getEmailChiamante() {
 		return emailChiamante;
@@ -25,8 +37,17 @@ public class ChiamanteRequestDTO {
 		this.emailChiamante = emailChiamante;
 	}
 
+	public String getCodiceAccount() {
+		return codiceAccount;
+	}
+
+	public void setCodiceAccount(String codiceAccount) {
+		this.codiceAccount = codiceAccount;
+	}
+
 	@Override
 	public String toString() {
-		return "ChiamanteRequestDTO [emailChiamante=" + emailChiamante + "]";
+		// email inclusa: e' un identificatore, non un segreto come la password
+		return "ChiamanteRequestDTO [codiceAccount=" + codiceAccount + ", emailChiamante=" + emailChiamante + "]";
 	}
 }

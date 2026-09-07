@@ -46,3 +46,16 @@ services:
         condition: service_healthy
     ports:
       - "8080:8080"          # l'API che i colleghi chiamano
+
+  # ---- Mailpit: server SMTP di TEST (provider mail fittizio) -----------------
+  # Intercetta le mail che l'app invia e le mostra in una dashboard web, senza
+  # recapitarle davvero. L'app (che gira in LOCALE da Eclipse) lo raggiunge su
+  # localhost, grazie alle porte mappate qui sotto - non serve la rete compose.
+  # Si avvia da solo con:  docker compose up -d mailpit
+  mailpit:
+    image: axllent/mailpit
+    ports:
+      - "1025:1025"          # SMTP: dove l'app INVIA (mail.smtp.port)
+      - "8025:8025"          # dashboard web: dove LEGGI le mail -> http://localhost:8025
+    # inbox in memoria: a ogni riavvio riparte vuota (va bene per i test). Per
+    # conservarle basterebbe un volume + MP_DATABASE, ma qui non serve.

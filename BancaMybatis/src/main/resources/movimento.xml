@@ -6,166 +6,330 @@
 <!-- namespace = interfaccia mapper collegata a questo XML -->
 <mapper namespace="exolab.banca.mapper.MovimentoMapper">
 
-	<!-- useGeneratedKeys: ID e' IDENTITY sul db. DUE FK obbligatorie: #{conto.id} e
-	     #{tipoTransazione.id} (il converter crea sempre gli scheletri). DATA_MOVIMENTO
-	     arriva gia' valorizzata dal server (LocalDateTime); LocalDateTime <-> DATE
-	     gestito da MyBatis 3.5.x. IMPORTO e' sempre positivo (il segno lo decide il tipo).
-
-	     CAUSALE porta jdbcType=VARCHAR perche' e' l'unico campo che puo' arrivare NULL
-	     (la scrive solo il PAGAMENTO): senza tipo esplicito MyBatis chiamerebbe setNull
-	     con JdbcType.OTHER e il driver Oracle lo rifiuta (ORA-17004). -->
-	<insert id="insert" parameterType="exolab.banca.model.Movimento" useGeneratedKeys="true" keyProperty="id" keyColumn="ID">
-		INSERT INTO movimento (ID_CONTO, IMPORTO, CAUSALE, DATA_MOVIMENTO, ID_TIPO_TRANSAZIONE)
+	<!-- useGeneratedKeys: ID e' IDENTITY sul db. DUE FK obbligatorie: #{conto.id} 
+		e #{tipoTransazione.id} (il converter crea sempre gli scheletri). DATA_MOVIMENTO 
+		arriva gia' valorizzata dal server (LocalDateTime); LocalDateTime <-> DATE 
+		gestito da MyBatis 3.5.x. IMPORTO e' sempre positivo (il segno lo decide 
+		il tipo). CAUSALE porta jdbcType=VARCHAR perche' e' l'unico campo che puo' 
+		arrivare NULL (la scrive solo il PAGAMENTO): senza tipo esplicito MyBatis 
+		chiamerebbe setNull con JdbcType.OTHER e il driver Oracle lo rifiuta (ORA-17004). -->
+	<insert id="insert" parameterType="exolab.banca.model.Movimento"
+		useGeneratedKeys="true" keyProperty="id" keyColumn="ID">
+		INSERT INTO
+		movimento (ID_CONTO, IMPORTO, CAUSALE, DATA_MOVIMENTO,
+		ID_TIPO_TRANSAZIONE)
 		VALUES(
-			#{conto.id},
-			#{importo},
-			#{causale,jdbcType=VARCHAR},
-			#{dataMovimento},
-			#{tipoTransazione.id}
+		#{conto.id},
+		#{importo},
+		#{causale,jdbcType=VARCHAR},
+		#{dataMovimento},
+		#{tipoTransazione.id}
 		)
 	</insert>
 
-	<!-- JOIN movimento -> conto -> utente -> ruolo (association ANNIDATA) e conto ->
-	     carta, piu' movimento -> tipoTransazione. Stesso stile deep-join di conto.xml.
-	     Alias di tabella SENZA 'AS' (Oracle). Password/pin/cvv NON selezionati. -->
-	<select id="findById" resultMap="movimentoMap" parameterType="Integer">
+	<!-- INSERT del pagamento carta IN_ELABORAZIONE (fase 1, addebito-prima): 
+		oltre all'intento scrive il CODICE_OTP; DATA_SCADENZA = SYSTIMESTAMP + 5 
+		min (qui vive la finestra dei 5 minuti, non piu' in un DEFAULT di colonna 
+		che colpirebbe tutti i movimenti), TENTATIVI = 0, ID_STATO_MOVIMENTO = 1 
+		(IN_ELABORAZIONE, contratto StatoMovimentoCostanti). CAUSALE con jdbcType 
+		come l'insert normale (puo' arrivare null). -->
+	<insert id="insertInElaborazione"
+		parameterType="exolab.banca.model.Movimento" useGeneratedKeys="true"
+		keyProperty="id" keyColumn="ID">
+		INSERT INTO movimento
+		(ID_CONTO, IMPORTO,
+		CAUSALE, DATA_MOVIMENTO, ID_TIPO_TRANSAZIONE,
+		CODICE_OTP,
+		DATA_SCADENZA, TENTATIVI, ID_STATO_MOVIMENTO)
+		VALUES(
+		#{conto.id},
+		#{importo},
+		#{causale,jdbcType=VARCHAR},
+		#{dataMovimento},
+		#{tipoTransazione.id},
+		#{codiceOtp},
+		SYSTIMESTAMP + INTERVAL '5' MINUTE,
+		0,
+		1
+		)
+	</insert>
+
+	<!-- Incremento tentativi (codice OTP errato): un solo statement, nessuna 
+		read-modify-write in Java. -->
+	<update id="incrementaTentativi" parameterType="Integer">
+		UPDATE movimento
+		SET TENTATIVI = TENTATIVI + 1 WHERE ID = #{id}
+	</update>
+
+	<!-- Aggiorna il SOLO stato del movimento: CONFERMATO (2), RIFIUTATO (4), 
+		SCADUTO (3). Unico punto che scrive ID_STATO_MOVIMENTO dopo l'apertura. -->
+	<update id="aggiornaStato">
+		UPDATE movimento SET ID_STATO_MOVIMENTO = #{idStato}
+		WHERE ID = #{id}
+	</update>
+
+	<!-- Tetto tentativi (3o codice OTP errato): incremento + passaggio di stato 
+		(RIFIUTATO) in UN SOLO update, un solo round-trip. E' l'unico punto in cui 
+		i due vanno insieme; sotto soglia resta il solo incrementaTentativi, e a 
+		conferma/scadenza il solo aggiornaStato. -->
+	<update id="incrementaTentativiEAggiornaStato">
+		UPDATE movimento SET TENTATIVI = TENTATIVI + 1,
+		ID_STATO_MOVIMENTO = #{idStato} WHERE ID = #{id}
+	</update>
+
+	<!-- Cancella un movimento per id. Chiave l'id (PK). -->
+	<delete id="deleteMovimento" parameterType="Integer">
+		DELETE FROM movimento WHERE ID = #{idMovimento}
+	</delete>
+
+	<!-- resultMap MAGRO per la conferma: solo cio' che serve alla decisione 
+		(id, codice, tentativi). Niente association conto/tipo: allo storno si rilegge 
+		il movimento completo con findById. -->
+	<resultMap id="movimentoOtpMap"
+		type="exolab.banca.model.Movimento">
+		<id property="id" column="movimento_ID" />
+		<result property="codiceOtp" column="movimento_CODICE_OTP" />
+		<result property="tentativi" column="movimento_TENTATIVI" />
+	</resultMap>
+
+	<!-- Il pagamento IN_ELABORAZIONE della carta. Join conto->carta SOLO per
+		filtrare sul numero carta; nessuna colonna di conto/carta tra i risultati.
+		Possono esserci PIU' pending sulla stessa carta: si prende il PIU' RECENTE
+		(ORDER BY data movimento DESC + FETCH FIRST 1 ROW ONLY), cosi' selectOne
+		riceve al massimo una riga e non lancia TooManyResultsException. -->
+	<select id="findInElaborazioneByNumeroCarta"
+		resultMap="movimentoOtpMap" parameterType="String">
 		SELECT
-			m.ID AS movimento_ID,
-			m.IMPORTO AS movimento_IMPORTO,
-			m.CAUSALE AS movimento_CAUSALE,
-			m.DATA_MOVIMENTO AS movimento_DATA_MOVIMENTO,
-
-			c.ID AS conto_ID,
-			c.IBAN AS conto_IBAN,
-			c.SALDO AS conto_SALDO,
-			c.DATA_ULTIMO_AGGIORNAMENTO AS conto_DATA_ULTIMO_AGGIORNAMENTO,
-
-			u.ID AS utente_ID,
-			u.NOME AS utente_NOME,
-			u.COGNOME AS utente_COGNOME,
-			u.EMAIL AS utente_EMAIL,
-			u.CF AS utente_CF,
-
-			r.ID AS ruolo_ID,
-			r.DESCRIZIONE AS ruolo_DESCRIZIONE,
-
-			ca.ID AS carta_ID,
-			ca.NUMERO_CARTA AS carta_NUMERO_CARTA,
-			ca.DATA_SCADENZA AS carta_DATA_SCADENZA,
-
-			t.ID AS tipo_ID,
-			t.DESCRIZIONE AS tipo_DESCRIZIONE,
-
-			s.ID AS stato_ID,
-			s.DESCRIZIONE_STATO AS stato_DESCRIZIONE_STATO,
-
-			su.ID AS utente_stato_ID,
-			su.DESCRIZIONE_STATO AS utente_stato_DESCRIZIONE_STATO
-
+		m.ID AS movimento_ID,
+		m.CODICE_OTP AS movimento_CODICE_OTP,
+		m.TENTATIVI AS
+		movimento_TENTATIVI
 		FROM movimento m
-			JOIN conto c ON m.ID_CONTO = c.ID
-			JOIN utente u ON c.ID_UTENTE = u.ID
-			LEFT JOIN ruolo r ON u.ID_RUOLO = r.ID
-			LEFT JOIN carta ca ON c.ID_CARTA = ca.ID
-			JOIN tipo_transazione t ON m.ID_TIPO_TRANSAZIONE = t.ID
-			LEFT JOIN stato s ON c.ID_STATO = s.ID
-			LEFT JOIN stato su ON u.ID_STATO = su.ID
-		WHERE m.ID = #{id}
+		JOIN conto c ON m.ID_CONTO = c.ID
+		JOIN carta ca ON c.ID_CARTA = ca.ID
+		WHERE ca.NUMERO_CARTA =
+		#{numeroCarta}
+		AND m.ID_STATO_MOVIMENTO = 1
+		ORDER BY m.DATA_MOVIMENTO DESC
+		FETCH FIRST 1 ROW ONLY
 	</select>
 
-	<!-- ESTRATTO CONTO: stessa deep-join di findById, senza WHERE. La scrematura (chi
-	     vede cosa) NON si fa qui ma nel controller, come per i conti: la query torna
-	     tutto e getAllMovimenti filtra per titolare. Ordinati dal piu' recente: e' un
-	     estratto conto, si legge dall'ultimo movimento. -->
+	<!-- Conta i pagamenti IN_ELABORAZIONE del titolare: invariante 1-pending 
+		in fase 1. Il controller ne ricava un boolean (repository), senza confronti 
+		su null. -->
+	<select id="contaInElaborazioneByNumeroCarta" resultType="int"
+		parameterType="String">
+		SELECT COUNT(*)
+		FROM movimento m
+		JOIN conto c ON m.ID_CONTO = c.ID
+		JOIN carta ca ON c.ID_CARTA = ca.ID
+		WHERE ca.NUMERO_CARTA = #{numeroCarta}
+		AND m.ID_STATO_MOVIMENTO = 1
+	</select>
+
+	<!-- JOIN movimento -> conto -> utente -> ruolo (association ANNIDATA) e 
+		conto -> carta, piu' movimento -> tipoTransazione. Stesso stile deep-join 
+		di conto.xml. Alias di tabella SENZA 'AS' (Oracle). Password/pin/cvv NON 
+		selezionati. -->
+	<select id="findById" resultMap="movimentoMap"
+		parameterType="Integer">
+		SELECT
+		m.ID AS movimento_ID,
+		m.IMPORTO AS
+		movimento_IMPORTO,
+		m.CAUSALE AS movimento_CAUSALE,
+		m.DATA_MOVIMENTO AS
+		movimento_DATA_MOVIMENTO,
+
+		m.CODICE_OTP AS movimento_CODICE_OTP,
+		m.DATA_SCADENZA AS movimento_DATA_SCADENZA,
+		m.TENTATIVI AS
+		movimento_TENTATIVI,
+		m.ID_STATO_MOVIMENTO AS
+		movimento_ID_STATO_MOVIMENTO,
+
+		c.ID AS conto_ID,
+		c.IBAN AS conto_IBAN,
+		c.SALDO AS conto_SALDO,
+		c.DATA_ULTIMO_AGGIORNAMENTO AS
+		conto_DATA_ULTIMO_AGGIORNAMENTO,
+
+		u.ID AS utente_ID,
+		u.NOME AS
+		utente_NOME,
+		u.COGNOME AS utente_COGNOME,
+		u.EMAIL AS utente_EMAIL,
+		u.CF
+		AS utente_CF,
+
+		r.ID AS ruolo_ID,
+		r.DESCRIZIONE AS ruolo_DESCRIZIONE,
+
+		ca.ID AS carta_ID,
+		ca.NUMERO_CARTA AS carta_NUMERO_CARTA,
+		ca.DATA_SCADENZA AS carta_DATA_SCADENZA,
+
+		t.ID AS tipo_ID,
+		t.DESCRIZIONE
+		AS tipo_DESCRIZIONE,
+
+		s.ID AS stato_ID,
+		s.DESCRIZIONE_STATO AS
+		stato_DESCRIZIONE_STATO,
+
+		su.ID AS utente_stato_ID,
+		su.DESCRIZIONE_STATO
+		AS utente_stato_DESCRIZIONE_STATO
+
+		FROM movimento m
+		JOIN conto c ON
+		m.ID_CONTO = c.ID
+		JOIN utente u ON c.ID_UTENTE = u.ID
+		LEFT JOIN ruolo r
+		ON u.ID_RUOLO = r.ID
+		LEFT JOIN carta ca ON c.ID_CARTA = ca.ID
+		JOIN
+		tipo_transazione t ON m.ID_TIPO_TRANSAZIONE = t.ID
+		LEFT JOIN stato s ON
+		c.ID_STATO = s.ID
+		LEFT JOIN stato su ON u.ID_STATO = su.ID
+		WHERE m.ID =
+		#{id}
+	</select>
+
+	<!-- ESTRATTO CONTO: stessa deep-join di findById, senza WHERE. La scrematura 
+		(chi vede cosa) NON si fa qui ma nel controller, come per i conti: la query 
+		torna tutto e getAllMovimenti filtra per titolare. Ordinati dal piu' recente: 
+		e' un estratto conto, si legge dall'ultimo movimento. -->
 	<select id="findAll" resultMap="movimentoMap">
 		SELECT
-			m.ID AS movimento_ID,
-			m.IMPORTO AS movimento_IMPORTO,
-			m.CAUSALE AS movimento_CAUSALE,
-			m.DATA_MOVIMENTO AS movimento_DATA_MOVIMENTO,
+		m.ID AS movimento_ID,
+		m.IMPORTO AS movimento_IMPORTO,
+		m.CAUSALE AS movimento_CAUSALE,
+		m.DATA_MOVIMENTO AS movimento_DATA_MOVIMENTO,
 
-			c.ID AS conto_ID,
-			c.IBAN AS conto_IBAN,
-			c.SALDO AS conto_SALDO,
-			c.DATA_ULTIMO_AGGIORNAMENTO AS conto_DATA_ULTIMO_AGGIORNAMENTO,
+		c.ID AS conto_ID,
+		c.IBAN
+		AS conto_IBAN,
+		c.SALDO AS conto_SALDO,
+		c.DATA_ULTIMO_AGGIORNAMENTO AS
+		conto_DATA_ULTIMO_AGGIORNAMENTO,
 
-			u.ID AS utente_ID,
-			u.NOME AS utente_NOME,
-			u.COGNOME AS utente_COGNOME,
-			u.EMAIL AS utente_EMAIL,
-			u.CF AS utente_CF,
+		u.ID AS utente_ID,
+		u.NOME AS
+		utente_NOME,
+		u.COGNOME AS utente_COGNOME,
+		u.EMAIL AS utente_EMAIL,
+		u.CF
+		AS utente_CF,
 
-			r.ID AS ruolo_ID,
-			r.DESCRIZIONE AS ruolo_DESCRIZIONE,
+		r.ID AS ruolo_ID,
+		r.DESCRIZIONE AS ruolo_DESCRIZIONE,
 
-			ca.ID AS carta_ID,
-			ca.NUMERO_CARTA AS carta_NUMERO_CARTA,
-			ca.DATA_SCADENZA AS carta_DATA_SCADENZA,
+		ca.ID AS carta_ID,
+		ca.NUMERO_CARTA AS carta_NUMERO_CARTA,
+		ca.DATA_SCADENZA AS carta_DATA_SCADENZA,
 
-			t.ID AS tipo_ID,
-			t.DESCRIZIONE AS tipo_DESCRIZIONE,
+		t.ID AS tipo_ID,
+		t.DESCRIZIONE
+		AS tipo_DESCRIZIONE,
 
-			s.ID AS stato_ID,
-			s.DESCRIZIONE_STATO AS stato_DESCRIZIONE_STATO,
+		s.ID AS stato_ID,
+		s.DESCRIZIONE_STATO AS
+		stato_DESCRIZIONE_STATO,
 
-			su.ID AS utente_stato_ID,
-			su.DESCRIZIONE_STATO AS utente_stato_DESCRIZIONE_STATO
+		su.ID AS utente_stato_ID,
+		su.DESCRIZIONE_STATO
+		AS utente_stato_DESCRIZIONE_STATO
 
 		FROM movimento m
-			JOIN conto c ON m.ID_CONTO = c.ID
-			JOIN utente u ON c.ID_UTENTE = u.ID
-			LEFT JOIN ruolo r ON u.ID_RUOLO = r.ID
-			LEFT JOIN carta ca ON c.ID_CARTA = ca.ID
-			JOIN tipo_transazione t ON m.ID_TIPO_TRANSAZIONE = t.ID
-			LEFT JOIN stato s ON c.ID_STATO = s.ID
-			LEFT JOIN stato su ON u.ID_STATO = su.ID
-		ORDER BY m.DATA_MOVIMENTO DESC, m.ID DESC
+		JOIN conto c ON
+		m.ID_CONTO = c.ID
+		JOIN utente u ON c.ID_UTENTE = u.ID
+		LEFT JOIN ruolo r
+		ON u.ID_RUOLO = r.ID
+		LEFT JOIN carta ca ON c.ID_CARTA = ca.ID
+		JOIN
+		tipo_transazione t ON m.ID_TIPO_TRANSAZIONE = t.ID
+		LEFT JOIN stato s ON
+		c.ID_STATO = s.ID
+		LEFT JOIN stato su ON u.ID_STATO = su.ID
+		ORDER BY
+		m.DATA_MOVIMENTO DESC,
+		m.ID DESC
 	</select>
 
-	<!-- <id> (non <result>) sugli id delle association: cosi' con carta_ID null
-	     (LEFT JOIN senza match) MyBatis lascia l'association carta a null invece di
-	     creare una Carta vuota. conto, utente e tipoTransazione sono sempre presenti (JOIN). -->
-	<resultMap id="movimentoMap" type="exolab.banca.model.Movimento">
+	<delete id="deleteById" parameterType="Integer">
+		DELETE from MOVIMENTO WHERE ID = #{idMovimento};
+	</delete>
+
+	<!-- <id> (non <result>) sugli id delle association: cosi' con carta_ID 
+		null (LEFT JOIN senza match) MyBatis lascia l'association carta a null invece 
+		di creare una Carta vuota. conto, utente e tipoTransazione sono sempre presenti 
+		(JOIN). -->
+	<resultMap id="movimentoMap"
+		type="exolab.banca.model.Movimento">
 		<id property="id" column="movimento_ID" />
 		<result property="importo" column="movimento_IMPORTO" />
 		<result property="causale" column="movimento_CAUSALE" />
-		<result property="dataMovimento" column="movimento_DATA_MOVIMENTO" />
+		<result property="dataMovimento"
+			column="movimento_DATA_MOVIMENTO" />
 
-		<association property="conto" javaType="exolab.banca.model.Conto">
+		<!-- OTP + stato: valorizzati solo da findById (li seleziona). findAll 
+			NON seleziona queste colonne -> restano null nell'estratto conto (niente 
+			leak del codice OTP). -->
+		<result property="codiceOtp" column="movimento_CODICE_OTP" />
+		<result property="dataScadenza"
+			column="movimento_DATA_SCADENZA" />
+		<result property="tentativi" column="movimento_TENTATIVI" />
+		<result property="idStatoMovimento"
+			column="movimento_ID_STATO_MOVIMENTO" />
+
+		<association property="conto"
+			javaType="exolab.banca.model.Conto">
 			<id property="id" column="conto_ID" />
 			<result property="iban" column="conto_IBAN" />
 			<result property="saldo" column="conto_SALDO" />
-			<result property="dataUltimoAggiornamento" column="conto_DATA_ULTIMO_AGGIORNAMENTO" />
-			<association property="utente" javaType="exolab.banca.model.Utente">
+			<result property="dataUltimoAggiornamento"
+				column="conto_DATA_ULTIMO_AGGIORNAMENTO" />
+			<association property="utente"
+				javaType="exolab.banca.model.Utente">
 				<id property="id" column="utente_ID" />
 				<result property="nome" column="utente_NOME" />
 				<result property="cognome" column="utente_COGNOME" />
 				<result property="email" column="utente_EMAIL" />
 				<result property="cf" column="utente_CF" />
-				<association property="ruolo" javaType="exolab.banca.model.Ruolo">
+				<association property="ruolo"
+					javaType="exolab.banca.model.Ruolo">
 					<id property="id" column="ruolo_ID" />
 					<result property="descrizione" column="ruolo_DESCRIZIONE" />
 				</association>
-				<association property="stato" javaType="exolab.banca.model.Stato">
+				<association property="stato"
+					javaType="exolab.banca.model.Stato">
 					<id property="id" column="utente_stato_ID" />
-					<result property="descrizioneStato" column="utente_stato_DESCRIZIONE_STATO" />
+					<result property="descrizioneStato"
+						column="utente_stato_DESCRIZIONE_STATO" />
 				</association>
 			</association>
-			<association property="carta" javaType="exolab.banca.model.Carta">
+			<association property="carta"
+				javaType="exolab.banca.model.Carta">
 				<id property="id" column="carta_ID" />
 				<result property="numeroCarta" column="carta_NUMERO_CARTA" />
 				<result property="dataScadenza" column="carta_DATA_SCADENZA" />
 			</association>
-			<!-- alias distinti (stato_* per il conto, utente_stato_* per il titolare):
-			     STATO e' joinata due volte, come in conto.xml. Senza alias diversi i due
-			     stati si sovrascriverebbero a vicenda. -->
-			<association property="stato" javaType="exolab.banca.model.Stato">
+			<!-- alias distinti (stato_* per il conto, utente_stato_* per il titolare): 
+				STATO e' joinata due volte, come in conto.xml. Senza alias diversi i due 
+				stati si sovrascriverebbero a vicenda. -->
+			<association property="stato"
+				javaType="exolab.banca.model.Stato">
 				<id property="id" column="stato_ID" />
-				<result property="descrizioneStato" column="stato_DESCRIZIONE_STATO" />
+				<result property="descrizioneStato"
+					column="stato_DESCRIZIONE_STATO" />
 			</association>
 		</association>
 
-		<association property="tipoTransazione" javaType="exolab.banca.model.TipoTransazione">
+		<association property="tipoTransazione"
+			javaType="exolab.banca.model.TipoTransazione">
 			<id property="id" column="tipo_ID" />
 			<result property="descrizione" column="tipo_DESCRIZIONE" />
 		</association>

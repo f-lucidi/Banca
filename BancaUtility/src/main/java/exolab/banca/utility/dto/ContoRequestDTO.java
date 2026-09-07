@@ -20,6 +20,11 @@ public class ContoRequestDTO {
 	 * non e' qui e non deve esserci mai - lo rilegge il backend da DB.
 	 */
 	private String emailChiamante;
+	/**
+	 * Identita' PRIMARIA di CHI sta chiamando: codice account (con l'email a fare da
+	 * cross-check di congruenza lato backend), da non confondere con idUtente (titolare).
+	 */
+	private String codiceAccount;
 
 	public String getEmailChiamante() {
 		return emailChiamante;
@@ -27,6 +32,14 @@ public class ContoRequestDTO {
 
 	public void setEmailChiamante(String emailChiamante) {
 		this.emailChiamante = emailChiamante;
+	}
+
+	public String getCodiceAccount() {
+		return codiceAccount;
+	}
+
+	public void setCodiceAccount(String codiceAccount) {
+		this.codiceAccount = codiceAccount;
 	}
 
 	public Integer getId() {

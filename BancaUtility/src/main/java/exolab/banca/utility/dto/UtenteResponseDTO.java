@@ -15,6 +15,9 @@ public class UtenteResponseDTO {
 	private String cognome;
 	private String email;
 	private String cf;
+	// identificatore NUMERICO del chiamante (05428 + 14 cifre): il client lo rimanda
+	// come identita' primaria, con l'email a fare da cross-check di congruenza.
+	private String codiceAccount;
 	private LocalDate dataNascita;
 	// anagrafica di contatto, esposta in risposta (NON e' sensibile come la password)
 	private String numeroTelefono;
@@ -69,6 +72,14 @@ public class UtenteResponseDTO {
 
 	public void setCf(String cf) {
 		this.cf = cf;
+	}
+
+	public String getCodiceAccount() {
+		return codiceAccount;
+	}
+
+	public void setCodiceAccount(String codiceAccount) {
+		this.codiceAccount = codiceAccount;
 	}
 
 	public LocalDate getDataNascita() {

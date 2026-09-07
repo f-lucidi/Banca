@@ -10,6 +10,7 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import exolab.banca.controller.interfaces.ICommonController;
+import exolab.banca.utility.dto.PagamentoCartaConfermaRequestDTO;
 import exolab.banca.utility.dto.PagamentoCartaRequestDTO;
 import exolab.banca.utility.dto.PagamentoCartaResponseDTO;
 import javax.ws.rs.core.Response;
@@ -44,7 +45,7 @@ public class PagamentoCartaApiImpl implements PagamentoCartaApi {
 	public Response createPagamentoCarta(PagamentoCartaRequestDTO richiestaPagamentoCartaDTO) {
 		log.debug("inizio metodo createPagamentoCarta in PagamentoCartaApiImpl");
 		try {
-			PagamentoCartaResponseDTO movimento = commonController.eseguiPagamentoCarta(richiestaPagamentoCartaDTO);
+			PagamentoCartaResponseDTO movimento = commonController.iniziaPagamentoCarta(richiestaPagamentoCartaDTO);
 			// 201 Created: l'addebito e' un movimento nuovo
 			return CostruttoreRisposta.build(movimento, HttpURLConnection.HTTP_CREATED);
 		} catch (BusinessException eccezione) {
@@ -58,6 +59,24 @@ public class PagamentoCartaApiImpl implements PagamentoCartaApi {
 		} catch (Exception eccezione) {
 			log.error("errore inatteso in createPagamentoCarta", eccezione);
 			return CostruttoreRisposta.buildRisposta(MESSAGGIO_RIFIUTO, HttpURLConnection.HTTP_INTERNAL_ERROR);
+		}
+	}
+
+	@Override
+	public Response confermaPagamentoCarta(PagamentoCartaConfermaRequestDTO dto) {
+		log.debug("inizio metodo confermaPagamentoCarta in PagamentoCartaApiImpl");
+		try {
+			commonController.confermaPagamentoCarta(dto);
+			return CostruttoreRisposta.buildRisposta("Pagamento confermato", HttpURLConnection.HTTP_OK);
+		} catch (BusinessException eccezione) {
+			// A DIFFERENZA di createPagamentoCarta, qui lo status e' quello REALE del tipo
+			// (403 su OTP errato/rifiutato): deroga consapevole all'opacita', la libreria
+			// DEVE sapere se il codice e' sbagliato per far riprovare il titolare.
+			log.warn("confermaPagamentoCarta ({}): {}", eccezione.getTipo(), eccezione.getMessage());
+			return CostruttoreRisposta.buildRisposta(eccezione.getMessage(), eccezione.getTipo().getStatusCode());
+		} catch (Exception eccezione) {
+			log.error("errore inatteso in confermaPagamentoCarta", eccezione);
+			return CostruttoreRisposta.buildRisposta("errore lato server", HttpURLConnection.HTTP_INTERNAL_ERROR);
 		}
 	}
 }

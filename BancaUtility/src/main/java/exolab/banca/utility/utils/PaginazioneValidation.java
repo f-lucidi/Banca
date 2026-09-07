@@ -1,4 +1,4 @@
-package exolab.banca.utility.calcolo;
+package exolab.banca.utility.utils;
 
 import java.util.List;
 

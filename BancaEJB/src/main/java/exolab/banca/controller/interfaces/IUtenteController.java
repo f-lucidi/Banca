@@ -21,6 +21,9 @@ import exolab.banca.utility.errors.BusinessException;
 @Local
 public interface IUtenteController {
 
+	// metodo di PROVA per lo scheduler: stampa e basta.
+	void stampaTest();
+
 	UtenteResponseDTO login(String email, String password) throws BusinessException;
 
 	UtenteResponseDTO creaUtente(UtenteRequestDTO richiestaUtenteDTO) throws BusinessException;
@@ -33,8 +36,4 @@ public interface IUtenteController {
 			throws BusinessException;
 
 	Integer contaUtenti(SqlSession sessione) throws BusinessException;
-
-	UtenteResponseDTO findById(SqlSession sessione, Integer id) throws BusinessException;
-
-//	UtenteResponseDTO login(SqlSession sessione, String email, String password) throws BusinessException;
 }

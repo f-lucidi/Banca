@@ -28,17 +28,19 @@ non viene scritto niente.
 
 ## Corpo della richiesta
 
-Tutti i campi sono stringhe tranne `importo` (numero). I formati sono **validati**:
-se sbagli, torna 400 (vedi sotto).
+Le credenziali carta sono **annidate** nell'oggetto `carta`; `importo` e `causale`
+stanno al livello superiore. Tutti i campi carta sono stringhe, `importo` è un numero.
+I formati sono **validati**: se sbagli, torna 400 (vedi sotto).
 
 | Campo | Tipo | Obblig. | Regola |
 |---|---|:---:|---|
-| `numeroCarta` | string | ✅ | 13–19 cifre, senza spazi |
-| `pin` | string | ✅ | esattamente 5 cifre |
-| `cvv` | string | ✅ | esattamente 3 cifre |
-| `dataScadenza` | string | ✅ | formato `MM/AAAA` (es. `12/2030`) |
-| `nomeIntestatario` | string | ✅ | lettere, spazi, apostrofo (deve combaciare con l'intestatario a DB) |
-| `cognomeIntestatario` | string | ✅ | lettere, spazi, apostrofo |
+| `carta` | object | ✅ | blocco con le credenziali della carta |
+| `carta.numeroCarta` | string | ✅ | 13–19 cifre, senza spazi |
+| `carta.pin` | string | ✅ | esattamente 5 cifre |
+| `carta.cvv` | string | ✅ | esattamente 3 cifre |
+| `carta.dataScadenza` | string | ✅ | formato `MM/AAAA` (es. `12/2030`) |
+| `carta.nomeIntestatario` | string | ✅ | lettere, spazi, apostrofo (deve combaciare con l'intestatario a DB) |
+| `carta.cognomeIntestatario` | string | ✅ | lettere, spazi, apostrofo |
 | `importo` | number | ✅ | strettamente maggiore di 0 |
 | `causale` | string | ➖ | opzionale; se assente il server mette "Pagamento con carta" |
 
@@ -50,12 +52,14 @@ se sbagli, torna 400 (vedi sotto).
 curl -X POST http://localhost:8080/banca/api/pagamentiCarta/createPagamentoCarta \
   -H "Content-Type: application/json" \
   -d '{
-    "numeroCarta": "4539678912345678",
-    "pin": "12345",
-    "cvv": "123",
-    "dataScadenza": "12/2030",
-    "nomeIntestatario": "Mario",
-    "cognomeIntestatario": "Rossi",
+    "carta": {
+      "numeroCarta": "4539678912345678",
+      "pin": "12345",
+      "cvv": "123",
+      "dataScadenza": "12/2030",
+      "nomeIntestatario": "Mario",
+      "cognomeIntestatario": "Rossi"
+    },
     "importo": 49.90,
     "causale": "Acquisto libro"
   }'

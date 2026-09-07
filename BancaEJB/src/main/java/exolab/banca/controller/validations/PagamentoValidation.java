@@ -64,10 +64,12 @@ public class PagamentoValidation {
 
 	/**
 	 * Validazione SINTATTICA dei campi COMUNI a tutti i tipi di pagamento
-	 * (documentati nel DTO grasso): richiesta non nulla, {@code emailChiamante},
-	 * {@code idConto} (conto da addebitare), {@code importo} positivo. Estratta qui
-	 * perche' ogni {@code validaSintattica*} la ripeteva identica, cambiando solo
-	 * il prefisso dei messaggi specifici.
+	 * (documentati nel DTO grasso): richiesta non nulla, l'IDENTITA' cross-check
+	 * ({@code codiceAccount} presenza+formato e {@code emailChiamante} presenza, le
+	 * due meta' che {@code identificaChiamante} richiede CONGRUENTI), {@code idConto}
+	 * (conto da addebitare), {@code importo} positivo. Estratta qui perche' ogni
+	 * {@code validaSintattica*} la ripeteva identica, cambiando solo il prefisso dei
+	 * messaggi specifici.
 	 *
 	 * ACCUMULA nella stessa lista e NON lancia: la chiama come PRIMA riga ogni
 	 * validazione di tipo, cosi' un errore su un campo comune E uno su un campo
@@ -88,11 +90,10 @@ public class PagamentoValidation {
 				errori.add("Richiesta pagamento non valorizzata");
 				return true;
 			}
-			if (null == richiestaPagamentoDTO.getEmailChiamante()
-					|| richiestaPagamentoDTO.getEmailChiamante().trim().isEmpty()) {
-				log.debug("[PagamentoValidation]: validaComune - email non valorizzata");
-				errori.add("identifica: email non valorizzata");
-			}
+			// identita' del chiamante (codice + email): validatore UNICO condiviso, lo stesso
+			// che usano letture e CRUD - qui si delega, non si ricopia.
+			UtenteValidation.validaSintatticaIdentitaChiamante(richiestaPagamentoDTO.getCodiceAccount(),
+					richiestaPagamentoDTO.getEmailChiamante(), errori);
 			if (null == richiestaPagamentoDTO.getIdConto()) {
 				errori.add("pagamento: conto mittente non valorizzato");
 			}
@@ -112,7 +113,7 @@ public class PagamentoValidation {
 	public static List<String> validaSintatticaRicarica(PagamentoRequestDTO richiestaPagamentoDTO, List<String> errori)
 			throws ValidazioneException {
 		try {
-			// campi comuni (dto-null, email, idConto, importo) accumulati per primi:
+			// campi comuni (dto-null, codice+email, idConto, importo) accumulati per primi:
 			// se la richiesta e' nulla ci si ferma, i getter specifici darebbero NPE
 			if (validaComune(richiestaPagamentoDTO, errori)) {
 				return errori;
@@ -203,7 +204,7 @@ public class PagamentoValidation {
 	public static List<String> validaSintatticaF24(PagamentoRequestDTO richiestaPagamentoDTO, List<String> errori)
 			throws ValidazioneException {
 		try {
-			// campi comuni (dto-null, email, idConto, importo) accumulati per primi:
+			// campi comuni (dto-null, codice+email, idConto, importo) accumulati per primi:
 			// se la richiesta e' nulla ci si ferma, i getter specifici darebbero NPE
 			if (validaComune(richiestaPagamentoDTO, errori)) {
 				return errori;
@@ -305,7 +306,7 @@ public class PagamentoValidation {
 	public static List<String> validaSintatticaBonifico(PagamentoRequestDTO richiestaPagamentoDTO, List<String> errori)
 			throws ValidazioneException {
 		try {
-			// campi comuni (dto-null, email, idConto, importo) accumulati per primi:
+			// campi comuni (dto-null, codice+email, idConto, importo) accumulati per primi:
 			// se la richiesta e' nulla ci si ferma, i getter specifici darebbero NPE
 			if (validaComune(richiestaPagamentoDTO, errori)) {
 				return errori;

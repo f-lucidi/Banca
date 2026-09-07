@@ -45,11 +45,12 @@ public class DashboardApiImpl implements DashboardApi {
 
 	@Override
 	public Response getDashboard(Integer offset, Integer limite, ChiamanteRequestDTO richiestaChiamanteDTO) {
+		String codiceAccount = richiestaChiamanteDTO.getCodiceAccount();
 		String emailChiamante = richiestaChiamanteDTO.getEmailChiamante();
 		log.debug("inizio metodo getDashboard in DashboardApiImpl, emailChiamante={}, offset={}, limite={}",
 				emailChiamante, offset, limite);
 		try {
-			DashboardResponseDTO dashboard = commonController.getDashboard(emailChiamante, offset, limite);
+			DashboardResponseDTO dashboard = commonController.getDashboard(codiceAccount, emailChiamante, offset, limite);
 			return CostruttoreRisposta.build(dashboard, HttpURLConnection.HTTP_OK);
 		} catch (BusinessException eccezione) {
 			return CostruttoreRisposta.buildRisposta(eccezione.getMessage(), eccezione.getTipo().getStatusCode());
@@ -63,7 +64,7 @@ public class DashboardApiImpl implements DashboardApi {
 		log.debug("inizio metodo getContiByUtente in DashboardApiImpl, idUtente={}", richiestaContoDTO.getIdUtente());
 		try {
 			List<ContoResponseDTO> contiTrovati = contoController.getContiByUtente(richiestaContoDTO.getIdUtente(),
-					richiestaContoDTO.getEmailChiamante());
+					richiestaContoDTO.getCodiceAccount(), richiestaContoDTO.getEmailChiamante());
 			return CostruttoreRisposta.build(contiTrovati, HttpURLConnection.HTTP_OK);
 		} catch (BusinessException eccezione) {
 			return CostruttoreRisposta.buildRisposta(eccezione.getMessage(), eccezione.getTipo().getStatusCode());

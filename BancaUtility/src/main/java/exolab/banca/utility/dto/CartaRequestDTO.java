@@ -29,6 +29,11 @@ public class CartaRequestDTO {
 	 * suo RUOLO non e' qui e non deve esserci mai - lo rilegge il backend da DB.
 	 */
 	private String emailChiamante;
+	/**
+	 * Identita' PRIMARIA del chiamante: codice account (con l'email a fare da cross-check
+	 * di congruenza lato backend).
+	 */
+	private String codiceAccount;
 
 	public Integer getIdContoCorrente() {
 		return idContoCorrente;
@@ -76,6 +81,14 @@ public class CartaRequestDTO {
 
 	public void setEmailChiamante(String emailChiamante) {
 		this.emailChiamante = emailChiamante;
+	}
+
+	public String getCodiceAccount() {
+		return codiceAccount;
+	}
+
+	public void setCodiceAccount(String codiceAccount) {
+		this.codiceAccount = codiceAccount;
 	}
 
 	@Override

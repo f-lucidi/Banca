@@ -113,6 +113,9 @@ public interface ApiPaths {
 	/** Sotto-path del pagamento con carta (POST, PagamentoCartaRequestDTO nel body): un addebito sul conto della carta. */
 	String CREATE_PAGAMENTO_CARTA = "/createPagamentoCarta";
 
+	/** Sotto-path della conferma OTP (POST, PagamentoCartaConfermaRequestDTO {email, codiceOtp} nel body). */
+	String CONFERMA_PAGAMENTO_CARTA = "/confermaPagamentoCarta";
+
 	/** Base path delle risorse Carta (creazione/associazione al conto, azione da operatore). */
 	String CARTE = "/carte";
 

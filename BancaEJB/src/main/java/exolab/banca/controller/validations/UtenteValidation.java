@@ -53,6 +53,7 @@ public class UtenteValidation {
 	private static final Pattern CF = Pattern.compile(RegexCostanti.CF);
 	private static final Pattern NOME = Pattern.compile(RegexCostanti.NOME);
 	private static final Pattern TELEFONO = Pattern.compile(RegexCostanti.TELEFONO_CONTATTO);
+	private static final Pattern CODICE_ACCOUNT = Pattern.compile(RegexCostanti.CODICE_ACCOUNT);
 
 	// lunghezza massima di nome e cognome: rispecchia la colonna VARCHAR2(100) sul
 	// DB.
@@ -78,6 +79,29 @@ public class UtenteValidation {
 
 	private UtenteValidation() {
 		// utility class: solo metodi statici
+	}
+
+	/**
+	 * UNICO validatore sintattico dell'identita' del chiamante (codice + email), riusato
+	 * da TUTTE le filiere che ricevono sempre la coppia: pagamenti (via
+	 * {@code validaComune}), letture ({@code get*}), CRUD (crea/aggiorna/disattiva).
+	 * Codice: presenza + FORMATO; email: presenza - le due meta' che
+	 * {@code identificaChiamante} vuole congruenti. ACCUMULA e RITORNA la lista: decide
+	 * il controller col {@code size()}. Catch unico per il solo errore TECNICO.
+	 */
+	public static List<String> validaSintatticaIdentitaChiamante(String codiceAccount, String emailChiamante,
+			List<String> errori) throws ValidazioneException {
+		try {
+			if (null == codiceAccount || !CODICE_ACCOUNT.matcher(codiceAccount.trim()).matches()) {
+				errori.add("identifica: codice account non valido");
+			}
+			if (null == emailChiamante || emailChiamante.trim().isEmpty()) {
+				errori.add("identifica: email non valorizzata");
+			}
+			return errori;
+		} catch (Exception eccezione) {
+			throw new ValidazioneException("errore inatteso in validaSintatticaIdentitaChiamante");
+		}
 	}
 
 	/**

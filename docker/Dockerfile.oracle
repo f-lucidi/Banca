@@ -19,3 +19,13 @@ ENV APP_USER_PASSWORD=banca
 # Ognuno entra in FREEPDB1/schema BANCA da solo (ALTER SESSION in testa), perche'
 # gvenzl li esegue come SYS nel CDB root.
 COPY db/ /container-entrypoint-initdb.d/
+
+# ESCLUSIONE dall'init dell'immagine (init pulito, volume vuoto):
+#  - 07_movimento_otp.sql: e' la MIGRAZIONE delle colonne OTP su DB gia' popolati.
+#    Su init da zero le stesse colonne sono gia' nella CREATE TABLE movimento di
+#    01_banca_schema.sql: rieseguirlo qui darebbe ORA-01430 (colonna gia' esistente)
+#    e romperebbe l'avvio. Resta in db/ per applicarlo a mano sui DB esistenti.
+#  - aggancia_carte_conti_attivi.sql: script di manutenzione una-tantum, non fa
+#    parte del bootstrap di un DB nuovo.
+RUN rm -f /container-entrypoint-initdb.d/07_movimento_otp.sql \
+          /container-entrypoint-initdb.d/aggancia_carte_conti_attivi.sql

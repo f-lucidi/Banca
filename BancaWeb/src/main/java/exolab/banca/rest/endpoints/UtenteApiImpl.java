@@ -80,7 +80,8 @@ public class UtenteApiImpl implements UtenteApi {
 	public Response disattivaUtente(UtenteRequestDTO richiestaUtenteDTO) {
 		log.debug("inizio metodo disattivaUtente in UtenteApiImpl, id={}", richiestaUtenteDTO.getId());
 		try {
-			commonController.disattivaUtente(richiestaUtenteDTO.getId(), richiestaUtenteDTO.getEmailChiamante());
+			commonController.disattivaUtente(richiestaUtenteDTO.getId(), richiestaUtenteDTO.getCodiceAccount(),
+					richiestaUtenteDTO.getEmailChiamante());
 			return CostruttoreRisposta.buildRisposta("Utente disattivato correttamente", HttpURLConnection.HTTP_OK);
 		} catch (BusinessException eccezione) {
 			return CostruttoreRisposta.buildRisposta(eccezione.getMessage(), eccezione.getTipo().getStatusCode());
@@ -93,7 +94,8 @@ public class UtenteApiImpl implements UtenteApi {
 	public Response riattivaUtente(UtenteRequestDTO richiestaUtenteDTO) {
 		log.debug("inizio metodo riattivaUtente in UtenteApiImpl, id={}", richiestaUtenteDTO.getId());
 		try {
-			commonController.riattivaUtente(richiestaUtenteDTO.getId(), richiestaUtenteDTO.getEmailChiamante());
+			commonController.riattivaUtente(richiestaUtenteDTO.getId(), richiestaUtenteDTO.getCodiceAccount(),
+					richiestaUtenteDTO.getEmailChiamante());
 			return CostruttoreRisposta.buildRisposta("Utente riattivato correttamente", HttpURLConnection.HTTP_OK);
 		} catch (BusinessException eccezione) {
 			return CostruttoreRisposta.buildRisposta(eccezione.getMessage(), eccezione.getTipo().getStatusCode());

@@ -74,6 +74,21 @@ public class ContoRepository {
 	}
 
 	/**
+	 * Esistenza di un conto con quell'IBAN via COUNT: ritorna 0/1, mai null e senza
+	 * caricare l'aggregato. A differenza di findByIban (che sul non trovato da' 404),
+	 * qui l'assenza e' un esito normale. Serve al pre-check anti-duplicato in creaConto.
+	 */
+	public boolean esisteConIban(SqlSession sessione, String iban) throws BusinessException {
+		log.debug("[ContoRepository] esisteConIban - START, iban={}", iban);
+		try {
+			return getMapper(sessione).countByIban(iban) > 0;
+		} catch (Exception eccezione) {
+			log.error("[ContoRepository] esisteConIban - ERRORE", eccezione);
+			throw new BusinessException("Errore durante la verifica dell'IBAN " + iban, eccezione);
+		}
+	}
+
+	/**
 	 * Lookup del conto per ID_CARTA (dalla carta si risale al conto da addebitare).
 	 * ID_CARTA e' UNIQUE -> al piu' un conto. Come findById/findByIban, sul non trovato
 	 * LANCIA EntitaNonTrovataException (404): il chiamante ha gia' verificato le

@@ -33,6 +33,12 @@ public class UtenteRequestDTO {
 	 * backend da DB. Non si valorizza sul login (li' il chiamante e' anonimo).
 	 */
 	private String emailChiamante;
+	/**
+	 * Identita' PRIMARIA di CHI sta chiamando: codice account (con l'email a fare da
+	 * cross-check di congruenza lato backend), da non confondere con {@link #email}
+	 * (utente BERSAGLIO). Non si valorizza sul login (li' il chiamante e' anonimo).
+	 */
+	private String codiceAccount;
 
 	public String getEmailChiamante() {
 		return emailChiamante;
@@ -40,6 +46,14 @@ public class UtenteRequestDTO {
 
 	public void setEmailChiamante(String emailChiamante) {
 		this.emailChiamante = emailChiamante;
+	}
+
+	public String getCodiceAccount() {
+		return codiceAccount;
+	}
+
+	public void setCodiceAccount(String codiceAccount) {
+		this.codiceAccount = codiceAccount;
 	}
 
 	public Integer getId() {

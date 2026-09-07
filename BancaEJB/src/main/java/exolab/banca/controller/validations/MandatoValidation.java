@@ -62,8 +62,13 @@ public class MandatoValidation {
 			if (!TipoPagamentoCostanti.RID_SOTTOSCRIZIONE.equals(richiestaDTO.getTipo())) {
 				errori.add("mandato: tipo operazione non valido per la sottoscrizione");
 			}
-			// campi carta comuni (riuso di CartaValidation via CredenzialiCarta)
-			CartaValidation.validaCampiCarta(richiestaDTO, errori);
+			// campi carta comuni (riuso di CartaValidation via CredenzialiCarta): le
+			// credenziali sono nel blocco annidato carta, null-check prima di delegare
+			if (null == richiestaDTO.getCarta()) {
+				errori.add("mandato: dati carta non valorizzati");
+			} else {
+				CartaValidation.validaCampiCarta(richiestaDTO.getCarta(), errori);
+			}
 			// importo (campo comune): per il RID e' la rata mensile, presente e positiva
 			if (null == richiestaDTO.getImporto()) {
 				errori.add("mandato: importo mensile non valorizzato");

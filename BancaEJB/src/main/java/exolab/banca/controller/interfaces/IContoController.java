@@ -25,13 +25,13 @@ import exolab.banca.utility.errors.BusinessException;
 @Local
 public interface IContoController {
 
-	List<ContoResponseDTO> getContiByUtente(Integer idUtente, String emailChiamante) throws BusinessException;
+	List<ContoResponseDTO> getContiByUtente(Integer idUtente, String codiceAccount, String emailChiamante) throws BusinessException;
 
 	ContoResponseDTO creaConto(ContoRequestDTO richiestaContoDTO) throws BusinessException;
 
 	ContoResponseDTO aggiornaConto(ContoRequestDTO richiestaContoDTO) throws BusinessException;
 
-	void disattivaConto(Integer id, String emailChiamante) throws BusinessException;
+	void disattivaConto(Integer id, String codiceAccount, String emailChiamante) throws BusinessException;
 
 	List<ContoResponseDTO> findAll(SqlSession sessione) throws BusinessException;
 
@@ -46,5 +46,7 @@ public interface IContoController {
 
 	void aggiornaStatoPerUtente(SqlSession sessione, Integer idUtente, Integer idStato) throws BusinessException;
 
-	void applicaMovimentoAlSaldo(SqlSession sessione, Movimento movimento) throws BusinessException;
+	void applicaMovimentoAlSaldo(SqlSession sessione, Conto conto, Movimento movimento) throws BusinessException;
+
+	void stornaMovimentoDalSaldo(SqlSession sessione, Conto conto, Movimento movimento) throws BusinessException;
 }

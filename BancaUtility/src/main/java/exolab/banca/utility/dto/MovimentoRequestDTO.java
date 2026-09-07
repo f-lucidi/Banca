@@ -23,12 +23,24 @@ public class MovimentoRequestDTO {
 	 */
 	private String emailChiamante;
 
+	// identita' PRIMARIA del chiamante: codice account (con l'email a fare da cross-check
+	// di congruenza lato backend). Campo di trasporto, il converter verso l'entity lo ignora.
+	private String codiceAccount;
+
 	public String getEmailChiamante() {
 		return emailChiamante;
 	}
 
 	public void setEmailChiamante(String emailChiamante) {
 		this.emailChiamante = emailChiamante;
+	}
+
+	public String getCodiceAccount() {
+		return codiceAccount;
+	}
+
+	public void setCodiceAccount(String codiceAccount) {
+		this.codiceAccount = codiceAccount;
 	}
 
 	public Integer getId() {

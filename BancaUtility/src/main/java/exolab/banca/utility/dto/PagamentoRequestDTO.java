@@ -21,7 +21,7 @@ package exolab.banca.utility.dto;
  * Campi comuni a tutti: {@link #tipo}, {@link #idConto} (conto da addebitare),
  * {@link #emailChiamante}, {@link #importo}.
  */
-public class PagamentoRequestDTO implements CredenzialiCarta {
+public class PagamentoRequestDTO {
 
 	// ── comuni a tutti i tipi ────────────────────────────────────────────────
 	/** Discriminatore: una TipoPagamentoCostanti. Decide lo switch nella testa. */
@@ -33,6 +33,12 @@ public class PagamentoRequestDTO implements CredenzialiCarta {
 	 * backend).
 	 */
 	private String emailChiamante;
+	/**
+	 * Codice account del chiamante: identita' PRIMARIA numerica. Oggi lo usa la sola
+	 * RICARICA (con l'email a fare da cross-check di congruenza); gli altri pagamenti
+	 * risolvono ancora per email.
+	 */
+	private String codiceAccount;
 	/**
 	 * Importo dell'operazione, sempre positivo (per l'F24 e' l'importo a debito).
 	 */
@@ -83,17 +89,12 @@ public class PagamentoRequestDTO implements CredenzialiCarta {
 	private String cfEnteCreditore;
 
 	// ── solo RID / mandato ─────────────────────────────────────────────────────
-	// SOTTOSCRIZIONE (RID_SOTTOSCRIZIONE): credenziali carta (verificate come nel
-	// pagamento con carta, via CredenzialiCarta) + il campo comune importo, che qui e'
-	// la RATA MENSILE. ADDEBITO (RID_ADDEBITO): solo il RUM (+ eventuale mese YYYYMM);
-	// l'importo NON si manda, e' quello fisso salvato sul mandato.
-	private String numeroCarta;
-	private String pin;
-	private String cvv;
-	/** Formato MM/AAAA (es. 12/2028). */
-	private String dataScadenza;
-	private String nomeIntestatario;
-	private String cognomeIntestatario;
+	// SOTTOSCRIZIONE (RID_SOTTOSCRIZIONE): credenziali carta ANNIDATE nel campo carta
+	// (verificate come nel pagamento con carta, via CredenzialiCarta) + il campo comune
+	// importo, che qui e' la RATA MENSILE. ADDEBITO (RID_ADDEBITO): solo il RUM (+
+	// eventuale mese YYYYMM); l'importo NON si manda, e' quello fisso salvato sul mandato.
+	/** Credenziali carta annidate (nel JSON l'oggetto "carta"): valorizzate solo su RID_SOTTOSCRIZIONE. */
+	private CredenzialiCartaDTO carta;
 	/** Riferimento univoco del mandato: valorizzato solo su RID_ADDEBITO. */
 	private String rum;
 
@@ -119,6 +120,14 @@ public class PagamentoRequestDTO implements CredenzialiCarta {
 
 	public void setEmailChiamante(String emailChiamante) {
 		this.emailChiamante = emailChiamante;
+	}
+
+	public String getCodiceAccount() {
+		return codiceAccount;
+	}
+
+	public void setCodiceAccount(String codiceAccount) {
+		this.codiceAccount = codiceAccount;
 	}
 
 	public Double getImporto() {
@@ -233,58 +242,12 @@ public class PagamentoRequestDTO implements CredenzialiCarta {
 		this.cfEnteCreditore = cfEnteCreditore;
 	}
 
-	@Override
-	public String getNumeroCarta() {
-		return numeroCarta;
+	public CredenzialiCartaDTO getCarta() {
+		return carta;
 	}
 
-	public void setNumeroCarta(String numeroCarta) {
-		this.numeroCarta = numeroCarta;
-	}
-
-	@Override
-	public String getPin() {
-		return pin;
-	}
-
-	public void setPin(String pin) {
-		this.pin = pin;
-	}
-
-	@Override
-	public String getCvv() {
-		return cvv;
-	}
-
-	public void setCvv(String cvv) {
-		this.cvv = cvv;
-	}
-
-	@Override
-	public String getDataScadenza() {
-		return dataScadenza;
-	}
-
-	public void setDataScadenza(String dataScadenza) {
-		this.dataScadenza = dataScadenza;
-	}
-
-	@Override
-	public String getNomeIntestatario() {
-		return nomeIntestatario;
-	}
-
-	public void setNomeIntestatario(String nomeIntestatario) {
-		this.nomeIntestatario = nomeIntestatario;
-	}
-
-	@Override
-	public String getCognomeIntestatario() {
-		return cognomeIntestatario;
-	}
-
-	public void setCognomeIntestatario(String cognomeIntestatario) {
-		this.cognomeIntestatario = cognomeIntestatario;
+	public void setCarta(CredenzialiCartaDTO carta) {
+		this.carta = carta;
 	}
 
 	public String getRum() {
@@ -297,14 +260,13 @@ public class PagamentoRequestDTO implements CredenzialiCarta {
 
 	@Override
 	public String toString() {
-		// pin e cvv volutamente esclusi (dati sensibili)
+		// pin e cvv li maschera gia' il toString di CredenzialiCartaDTO (campo carta)
 		return "PagamentoRequestDTO [tipo=" + tipo + ", idConto=" + idConto + ", emailChiamante=" + emailChiamante
 				+ ", importo=" + importo + ", ibanDestinatario=" + ibanDestinatario + ", causale=" + causale
 				+ ", gestore=" + gestore + ", numeroDestinatario=" + numeroDestinatario + ", sezione=" + sezione
 				+ ", codiceTributo=" + codiceTributo + ", codiceIdentificativo=" + codiceIdentificativo
 				+ ", codiceRegione=" + codiceRegione + ", codiceComune=" + codiceComune + ", rataMeseRiferimento="
 				+ rataMeseRiferimento + ", annoRiferimento=" + annoRiferimento + ", iuv=" + iuv + ", cfEnteCreditore="
-				+ cfEnteCreditore + ", numeroCarta=" + numeroCarta + ", nomeIntestatario=" + nomeIntestatario
-				+ ", cognomeIntestatario=" + cognomeIntestatario + ", rum=" + rum + "]";
+				+ cfEnteCreditore + ", carta=" + carta + ", rum=" + rum + "]";
 	}
 }

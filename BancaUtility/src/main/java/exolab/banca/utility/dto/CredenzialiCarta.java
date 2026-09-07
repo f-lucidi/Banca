@@ -13,8 +13,6 @@ package exolab.banca.utility.dto;
 public interface CredenzialiCarta {
 	String getNumeroCarta();
 
-	String getPin();
-
 	String getCvv();
 
 	String getDataScadenza();

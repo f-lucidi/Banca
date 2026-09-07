@@ -59,7 +59,8 @@ public class ContoApiImpl implements ContoApi {
 	public Response disattivaConto(ContoRequestDTO richiestaContoDTO) {
 		log.debug("inizio metodo disattivaConto in ContoApiImpl, id={}", richiestaContoDTO.getId());
 		try {
-			contoController.disattivaConto(richiestaContoDTO.getId(), richiestaContoDTO.getEmailChiamante());
+			contoController.disattivaConto(richiestaContoDTO.getId(), richiestaContoDTO.getCodiceAccount(),
+					richiestaContoDTO.getEmailChiamante());
 			return CostruttoreRisposta.buildRisposta("Conto disattivato correttamente", HttpURLConnection.HTTP_OK);
 		} catch (BusinessException eccezione) {
 			return CostruttoreRisposta.buildRisposta(eccezione.getMessage(), eccezione.getTipo().getStatusCode());

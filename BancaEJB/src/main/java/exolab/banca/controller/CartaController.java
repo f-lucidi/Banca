@@ -13,12 +13,13 @@ import exolab.banca.controller.converter.CartaConverter;
 import exolab.banca.controller.interfaces.ICartaController;
 import exolab.banca.controller.policy.AutorizzazioneValidator;
 import exolab.banca.controller.validations.CartaValidation;
+import exolab.banca.controller.validations.UtenteValidation;
 import exolab.banca.crud.CartaRepository;
 import exolab.banca.crud.ContoRepository;
 import exolab.banca.crud.SqlSessionHandler;
 import exolab.banca.model.Carta;
 import exolab.banca.model.Conto;
-import exolab.banca.model.Utente;
+import exolab.banca.model.Chiamante;
 import exolab.banca.utility.dto.CartaRequestDTO;
 import exolab.banca.utility.errors.BusinessException;
 import exolab.banca.utility.errors.TipoErrore;
@@ -49,8 +50,13 @@ public class CartaController extends SqlSessionHandler implements ICartaControll
 			// creazione carta riservata all'operatore: autenticazione + ADMIN, PRIMA di
 			// begin()
 			List<String> errori = new ArrayList<>();
-			Utente utenteDaVerificare = new UtenteController().findByEmail(getSqlSession(),
-					richiestaCartaDTO.getEmailChiamante().trim());
+			// identita' del chiamante (400) col validatore UNICO condiviso, PRIMA di risolverla
+			if (UtenteValidation.validaSintatticaIdentitaChiamante(richiestaCartaDTO.getCodiceAccount(),
+					richiestaCartaDTO.getEmailChiamante(), errori).size() > 0) {
+				throw new BusinessException(TipoErrore.VALIDAZIONE, String.join("; ", errori));
+			}
+			Chiamante utenteDaVerificare = new UtenteController().identificaChiamante(getSqlSession(),
+					richiestaCartaDTO.getCodiceAccount().trim(), richiestaCartaDTO.getEmailChiamante().trim());
 			if (AutorizzazioneValidator.verificaOperatore(utenteDaVerificare, errori).size() > 0) {
 				throw new BusinessException(TipoErrore.ACCESSO_NEGATO, String.join("; ", errori));
 			}

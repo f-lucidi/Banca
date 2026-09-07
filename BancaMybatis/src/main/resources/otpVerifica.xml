@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+  PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!-- namespace = interfaccia mapper collegata a questo XML -->
+<mapper namespace="exolab.banca.mapper.OtpVerificaMapper">
+
+	<!-- INSERT otp: si scrivono SOLO id_utente e codice. data_creazione,
+		data_scadenza (+5 min) e utilizzato li mette il DB coi DEFAULT: la
+		finestra di 5 minuti vive nel DDL, non nel codice. useGeneratedKeys
+		riporta l'ID sull'oggetto. -->
+	<insert id="insert" parameterType="exolab.banca.model.OtpVerifica"
+		useGeneratedKeys="true" keyProperty="id" keyColumn="ID">
+		INSERT INTO otp_verifica
+		(ID_UTENTE, CODICE)
+		VALUES(
+		#{utente.id},
+		#{codice}
+		)
+	</insert>
+
+	<!-- Brucia gli OTP ancora vivi dell'utente PRIMA di generarne uno nuovo:
+		garantisce al massimo un OTP valido per utente, cosi' la verifica e' una
+		select single-row. -->
+	<update id="invalidaPrecedenti">
+		UPDATE otp_verifica SET
+		UTILIZZATO = 1
+		WHERE ID_UTENTE = #{idUtente}
+		AND UTILIZZATO = 0
+	</update>
+
+	<!-- VERIFICA: l'unico OTP non usato che combacia con utente + codice (grazie
+		a invalidaPrecedenti ne esiste al massimo uno). La scadenza NON e' nel
+		WHERE: la valuta il controller su dataScadenza, cosi' distingue "errato"
+		(nessuna riga) da "scaduto". -->
+	<select id="findValidoByUtenteECodice" resultMap="otpMap">
+		SELECT
+		o.ID AS otp_ID,
+		o.CODICE AS otp_CODICE,
+		o.DATA_CREAZIONE AS otp_DATA_CREAZIONE,
+		o.DATA_SCADENZA AS otp_DATA_SCADENZA,
+		o.UTILIZZATO AS otp_UTILIZZATO
+		FROM otp_verifica o
+		WHERE o.ID_UTENTE = #{idUtente}
+		AND o.CODICE = #{codice}
+		AND o.UTILIZZATO = 0
+	</select>
+
+	<!-- Brucia l'OTP dopo la verifica riuscita: individuato per id (gemello di
+		mandato.aggiornaStato, ma la chiave e' l'id). -->
+	<update id="marcaUtilizzato">
+		UPDATE otp_verifica SET
+		UTILIZZATO = 1
+		WHERE ID = #{id}
+	</update>
+
+	<!-- scalari dell'otp; nessuna association: la verifica non ha bisogno dei
+		dati dell'utente (l'id_utente e' gia' noto, e' un parametro del filtro). -->
+	<resultMap id="otpMap" type="exolab.banca.model.OtpVerifica">
+		<id property="id" column="otp_ID" />
+		<result property="codice" column="otp_CODICE" />
+		<result property="dataCreazione" column="otp_DATA_CREAZIONE" />
+		<result property="dataScadenza" column="otp_DATA_SCADENZA" />
+		<result property="utilizzato" column="otp_UTILIZZATO" />
+	</resultMap>
+
+</mapper>

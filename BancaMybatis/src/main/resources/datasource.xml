@@ -33,6 +33,7 @@
 		<mapper resource="taglioRicarica.xml" />
 		<mapper resource="dashboard.xml" />
 		<mapper resource="mandato.xml" />
+		<mapper resource="otpVerifica.xml" />
 	</mappers>
 
 </configuration>

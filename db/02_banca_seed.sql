@@ -30,13 +30,17 @@ INSERT INTO tipo_transazione (id, descrizione) VALUES (5, 'PAGAMENTO');
 -- id_stato non indicato -> DEFAULT 1 (attivo). id lo genera il DB (IDENTITY).
 -- numero_telefono, indirizzo_residenza, professione: obbligatori (NOT NULL).
 -- operatore (ADMIN)
-INSERT INTO utente (nome, cognome, email, cf, data_nascita, numero_telefono, indirizzo_residenza, professione, password, id_ruolo)
-VALUES ('Admin', 'Banca', 'admin@banca.it', 'DMNBNC80A01H501A', DATE '1980-01-01', '+39 06 1234567', 'Via Roma 1, 00100 Roma', 'Operatore di banca', 'admin', 1);
+-- codice_account: identificatore opaco NUMERICO (05428 codice istituto + 14 cifre). Qui e'
+-- precalcolato con lo stesso algoritmo di UtenteController.generaCodiceAccount (SHA-256 del
+-- cf -> mod 10^14), col prefisso RegexCostanti.CODICE_ACCOUNT_PREFISSO, perche' il seed
+-- inserisce via SQL saltando il controller.
+INSERT INTO utente (nome, cognome, email, cf, codice_account, data_nascita, numero_telefono, indirizzo_residenza, professione, password, id_ruolo)
+VALUES ('Admin', 'Banca', 'admin@banca.it', 'DMNBNC80A01H501A', '0542809565779904460', DATE '1980-01-01', '+39 06 1234567', 'Via Roma 1, 00100 Roma', 'Operatore di banca', 'admin', 1);
 -- clienti (CLIENTE)
-INSERT INTO utente (nome, cognome, email, cf, data_nascita, numero_telefono, indirizzo_residenza, professione, password, id_ruolo)
-VALUES ('Mario', 'Rossi', 'mario.rossi@example.com', 'RSSMRA85M01H501Z', DATE '1985-08-01', '+39 333 1112233', 'Via Verdi 12, 20100 Milano', 'Ingegnere', 'password', 2);
-INSERT INTO utente (nome, cognome, email, cf, data_nascita, numero_telefono, indirizzo_residenza, professione, password, id_ruolo)
-VALUES ('Luisa', 'Bianchi', 'luisa.bianchi@example.com', 'BNCLSU90A41H501Y', DATE '1990-01-01', '+39 348 4455667', 'Corso Italia 45, 50100 Firenze', 'Architetto', 'password', 2);
+INSERT INTO utente (nome, cognome, email, cf, codice_account, data_nascita, numero_telefono, indirizzo_residenza, professione, password, id_ruolo)
+VALUES ('Mario', 'Rossi', 'mario.rossi@example.com', 'RSSMRA85M01H501Z', '0542893104079629996', DATE '1985-08-01', '+39 333 1112233', 'Via Verdi 12, 20100 Milano', 'Ingegnere', 'password', 2);
+INSERT INTO utente (nome, cognome, email, cf, codice_account, data_nascita, numero_telefono, indirizzo_residenza, professione, password, id_ruolo)
+VALUES ('Luisa', 'Bianchi', 'luisa.bianchi@example.com', 'BNCLSU90A41H501Y', '0542887376046830536', DATE '1990-01-01', '+39 348 4455667', 'Corso Italia 45, 50100 Firenze', 'Architetto', 'password', 2);
 
 -- ── CONTI ───────────────────────────────────────────────────────────────────
 -- id_utente risolto per email (l'id IDENTITY non e' noto a priori). id_carta si

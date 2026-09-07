@@ -33,7 +33,7 @@ import exolab.banca.utility.errors.ValidazioneException;
  * possiede la sessione (begin/commit) ed e' MandatoApiImpl a iniettarlo.
  *
  * Endpoint ESTERNO server-to-server: l'autenticazione e' per CARTA (le
- * credenziali nel payload), NON per emailChiamante - come eseguiPagamentoCarta,
+ * credenziali nel payload), NON per emailChiamante - come iniziaPagamentoCarta,
  * e a differenza di creaCarta che invece e' azione riservata all'operatore.
  */
 @Stateful
@@ -61,8 +61,8 @@ public class MandatoController extends SqlSessionHandler implements IMandatoCont
 				// catturo l'EntitaNonTrovataException del repository e la ri-mappo sull'opaco,
 				// identico al mismatch di credenziali qui sotto.
 				Carta cartaValidata = new CartaRepository().findByNumeroCarta(getSqlSession(),
-						richiestaDTO.getNumeroCarta().trim());
-				if (!CartaValidation.controlloCredenzialiValide(richiestaDTO, cartaValidata)) {
+						richiestaDTO.getCarta().getNumeroCarta().trim());
+				if (!CartaValidation.controlloCredenzialiValide(richiestaDTO.getCarta(), cartaValidata)) {
 					throw new BusinessException(TipoErrore.VALIDAZIONE, CARTA_NON_VALIDA);
 				} else {
 					// 3) FAIL-FAST: la carta deve avere un conto associato, altrimenti ogni

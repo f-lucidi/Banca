@@ -88,6 +88,9 @@ public class UtenteConverter {
 		utenteResponseDTO.setCognome(utenteEntity.getCognome());
 		utenteResponseDTO.setEmail(utenteEntity.getEmail());
 		utenteResponseDTO.setCf(utenteEntity.getCf());
+		// codice account: il client lo rimanda come identita' primaria (con l'email a
+		// fare da cross-check di congruenza). Il mapper lo carica sempre.
+		utenteResponseDTO.setCodiceAccount(utenteEntity.getCodiceAccount());
 		// data di nascita: null per i vecchi utenti (colonna aggiunta dopo), e va bene -
 		// il frontend gestisce l'assenza. Le select la leggono (utente.xml, dashboard.xml)
 		utenteResponseDTO.setDataNascita(utenteEntity.getDataNascita());

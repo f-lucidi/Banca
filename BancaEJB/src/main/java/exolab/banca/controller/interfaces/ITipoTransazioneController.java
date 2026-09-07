@@ -22,6 +22,4 @@ public interface ITipoTransazioneController {
 	List<TipoTransazione> findAll(SqlSession sessione) throws BusinessException;
 
 	TipoTransazione findByDescrizione(SqlSession sessione, String descrizione) throws BusinessException;
-
-	TipoTransazione findById(SqlSession sessione, Integer id) throws BusinessException;
 }

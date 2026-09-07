@@ -63,25 +63,6 @@ public class TipoTransazioneController extends SqlSessionHandler implements ITip
 		} catch (Exception eccezione) {
 			log.error("errore inatteso in findByDescrizione", eccezione);
 			throw new BusinessException("Errore durante il recupero del tipo transazione", eccezione);
-		} finally {
-			log.debug("uscita dal metodo findByDescrizione");
-		}
-	}
-
-	public TipoTransazione findById(SqlSession sessione, Integer id) throws BusinessException {
-		log.debug("inizio metodo findById, id={}", id);
-		try {
-			TipoTransazione tipoTransazioneTrovato = new TipoTransazioneRepository().findById(sessione, id);
-			log.debug("trovato {}", tipoTransazioneTrovato);
-			return tipoTransazioneTrovato;
-		} catch (BusinessException eccezione) {
-			log.error("errore di business in findById", eccezione);
-			throw eccezione;
-		} catch (Exception eccezione) {
-			log.error("errore inatteso in findById", eccezione);
-			throw new BusinessException("Errore durante il recupero del tipo transazione", eccezione);
-		} finally {
-			log.debug("uscita dal metodo findById");
 		}
 	}
 }

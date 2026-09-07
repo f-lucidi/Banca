@@ -27,6 +27,12 @@
         <exclude-subsystems>
             <subsystem name="logging"/>
         </exclude-subsystems>
+        <!-- javax.mail (JavaMail 1.6) fornito da WildFly 26: lo rende visibile
+             all'EJB per il MailService (invio SMTP a Mailpit). NON bundliamo Angus
+             Mail: eviterebbe il conflitto javax/jakarta come per il log4j. -->
+        <dependencies>
+            <module name="javax.mail.api"/>
+        </dependencies>
     </sub-deployment>
 
     <!-- modulo WEB -->

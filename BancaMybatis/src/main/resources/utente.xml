@@ -8,14 +8,16 @@
 
 	<!-- useGeneratedKeys: ID e' IDENTITY sul db. La FK ID_RUOLO (NOT NULL) si scrive
 	     come #{ruolo.id}. Il conto NON e' referenziato da utente: e' CONTO a puntare
-	     all'utente. -->
+	     all'utente. CODICE_ACCOUNT (NOT NULL UNIQUE) lo genera il controller dal CF e
+	     lo passa qui: come EMAIL/CF viene scritto solo in insert, l'update lo esclude. -->
 	<insert id="insert" parameterType="exolab.banca.model.Utente" useGeneratedKeys="true" keyProperty="id" keyColumn="ID">
-		INSERT INTO utente (NOME, COGNOME, EMAIL, CF, DATA_NASCITA, NUMERO_TELEFONO, INDIRIZZO_RESIDENZA, PROFESSIONE, PASSWORD, ID_RUOLO)
+		INSERT INTO utente (NOME, COGNOME, EMAIL, CF, CODICE_ACCOUNT, DATA_NASCITA, NUMERO_TELEFONO, INDIRIZZO_RESIDENZA, PROFESSIONE, PASSWORD, ID_RUOLO)
 		VALUES(
 			#{nome},
 			#{cognome},
 			#{email},
 			#{cf},
+			#{codiceAccount},
 			#{dataNascita},
 			#{numeroTelefono},
 			#{indirizzoResidenza},
@@ -26,7 +28,8 @@
 	</insert>
 
 	<!-- la PASSWORD NON viene toccata in update (come Libreria): il cambio password
-	     sara' un'operazione dedicata. Restano aggiornabili gli altri campi. -->
+	     sara' un'operazione dedicata. Anche CODICE_ACCOUNT resta invariato (identificatore
+	     stabile, deciso alla creazione). Restano aggiornabili gli altri campi. -->
 	<update id="update" parameterType="exolab.banca.model.Utente">
 		UPDATE utente SET
 			NOME=#{nome},
@@ -49,27 +52,34 @@
 		WHERE ID=#{id}
 	</update>
 
-	<!-- LEFT JOIN su ruolo per popolare l'associazione. Alias di tabella SENZA 'AS'
-	     (Oracle non lo accetta sugli alias di tabella); gli 'AS' sulle colonne sono ok. -->
+	<!-- Lista colonne di UTENTE (+ ruolo/stato dal JOIN), estratta in un solo posto:
+	     findById/findAll/findByEmail/findByCf hanno la STESSA proiezione e la includono
+	     con <include refid="colonneUtente"/>. Cosi' una colonna nuova (es. CODICE_ACCOUNT)
+	     si aggiunge una volta sola invece che in quattro select. Alias di tabella SENZA
+	     'AS' (Oracle non lo accetta sugli alias di tabella); gli 'AS' sulle colonne sono ok. -->
+	<sql id="colonneUtente">
+		u.ID AS utente_ID,
+		u.NOME AS utente_NOME,
+		u.COGNOME AS utente_COGNOME,
+		u.EMAIL AS utente_EMAIL,
+		u.CF AS utente_CF,
+		u.CODICE_ACCOUNT AS utente_CODICE_ACCOUNT,
+		u.DATA_NASCITA AS utente_DATA_NASCITA,
+		u.NUMERO_TELEFONO AS utente_NUMERO_TELEFONO,
+		u.INDIRIZZO_RESIDENZA AS utente_INDIRIZZO_RESIDENZA,
+		u.PROFESSIONE AS utente_PROFESSIONE,
+		u.PASSWORD AS utente_PASSWORD,
+
+		r.ID AS ruolo_ID,
+		r.DESCRIZIONE AS ruolo_DESCRIZIONE,
+
+		s.ID AS stato_ID,
+		s.DESCRIZIONE_STATO AS stato_DESCRIZIONE_STATO
+	</sql>
+
 	<select id="findById" resultMap="utenteMap" parameterType="Integer">
 		SELECT
-			u.ID AS utente_ID,
-			u.NOME AS utente_NOME,
-			u.COGNOME AS utente_COGNOME,
-			u.EMAIL AS utente_EMAIL,
-			u.CF AS utente_CF,
-			u.DATA_NASCITA AS utente_DATA_NASCITA,
-			u.NUMERO_TELEFONO AS utente_NUMERO_TELEFONO,
-			u.INDIRIZZO_RESIDENZA AS utente_INDIRIZZO_RESIDENZA,
-			u.PROFESSIONE AS utente_PROFESSIONE,
-			u.PASSWORD AS utente_PASSWORD,
-
-			r.ID AS ruolo_ID,
-			r.DESCRIZIONE AS ruolo_DESCRIZIONE,
-
-			s.ID AS stato_ID,
-			s.DESCRIZIONE_STATO AS stato_DESCRIZIONE_STATO
-
+			<include refid="colonneUtente" />
 		FROM utente u
 			LEFT JOIN ruolo r ON u.ID_RUOLO = r.ID
 			LEFT JOIN stato s ON u.ID_STATO = s.ID
@@ -78,23 +88,7 @@
 
 	<select id="findAll" resultMap="utenteMap">
 		SELECT
-			u.ID AS utente_ID,
-			u.NOME AS utente_NOME,
-			u.COGNOME AS utente_COGNOME,
-			u.EMAIL AS utente_EMAIL,
-			u.CF AS utente_CF,
-			u.DATA_NASCITA AS utente_DATA_NASCITA,
-			u.NUMERO_TELEFONO AS utente_NUMERO_TELEFONO,
-			u.INDIRIZZO_RESIDENZA AS utente_INDIRIZZO_RESIDENZA,
-			u.PROFESSIONE AS utente_PROFESSIONE,
-			u.PASSWORD AS utente_PASSWORD,
-
-			r.ID AS ruolo_ID,
-			r.DESCRIZIONE AS ruolo_DESCRIZIONE,
-
-			s.ID AS stato_ID,
-			s.DESCRIZIONE_STATO AS stato_DESCRIZIONE_STATO
-
+			<include refid="colonneUtente" />
 		FROM utente u
 			LEFT JOIN ruolo r ON u.ID_RUOLO = r.ID
 			LEFT JOIN stato s ON u.ID_STATO = s.ID
@@ -105,23 +99,7 @@
 	     confronto nel controller, e il ruolo via JOIN). EMAIL e' UNIQUE: 0 o 1 riga. -->
 	<select id="findByEmail" resultMap="utenteMap" parameterType="String">
 		SELECT
-			u.ID AS utente_ID,
-			u.NOME AS utente_NOME,
-			u.COGNOME AS utente_COGNOME,
-			u.EMAIL AS utente_EMAIL,
-			u.CF AS utente_CF,
-			u.DATA_NASCITA AS utente_DATA_NASCITA,
-			u.NUMERO_TELEFONO AS utente_NUMERO_TELEFONO,
-			u.INDIRIZZO_RESIDENZA AS utente_INDIRIZZO_RESIDENZA,
-			u.PROFESSIONE AS utente_PROFESSIONE,
-			u.PASSWORD AS utente_PASSWORD,
-
-			r.ID AS ruolo_ID,
-			r.DESCRIZIONE AS ruolo_DESCRIZIONE,
-
-			s.ID AS stato_ID,
-			s.DESCRIZIONE_STATO AS stato_DESCRIZIONE_STATO
-
+			<include refid="colonneUtente" />
 		FROM utente u
 			LEFT JOIN ruolo r ON u.ID_RUOLO = r.ID
 			LEFT JOIN stato s ON u.ID_STATO = s.ID
@@ -132,28 +110,40 @@
 	     validazione per rifiutare un cf gia' registrato. CF e' UNIQUE: 0 o 1 riga. -->
 	<select id="findByCf" resultMap="utenteMap" parameterType="String">
 		SELECT
-			u.ID AS utente_ID,
-			u.NOME AS utente_NOME,
-			u.COGNOME AS utente_COGNOME,
-			u.EMAIL AS utente_EMAIL,
-			u.CF AS utente_CF,
-			u.DATA_NASCITA AS utente_DATA_NASCITA,
-			u.NUMERO_TELEFONO AS utente_NUMERO_TELEFONO,
-			u.INDIRIZZO_RESIDENZA AS utente_INDIRIZZO_RESIDENZA,
-			u.PROFESSIONE AS utente_PROFESSIONE,
-			u.PASSWORD AS utente_PASSWORD,
-
-			r.ID AS ruolo_ID,
-			r.DESCRIZIONE AS ruolo_DESCRIZIONE,
-
-			s.ID AS stato_ID,
-			s.DESCRIZIONE_STATO AS stato_DESCRIZIONE_STATO
-
+			<include refid="colonneUtente" />
 		FROM utente u
 			LEFT JOIN ruolo r ON u.ID_RUOLO = r.ID
 			LEFT JOIN stato s ON u.ID_STATO = s.ID
 		WHERE u.CF = #{cf}
 	</select>
+
+	<!-- IDENTIFICAZIONE del chiamante per codice account, con CONGRUENZA dell'email nel
+	     WHERE: la riga esce SOLO se codice_account ed email appartengono allo stesso
+	     utente, altrimenti nessuna riga (null, opaco: codice sconosciuto o email non
+	     combaciante sono indistinguibili). Proietta il SOLO Chiamante (id, ruolo, stato),
+	     non tutto l'Utente: niente PII, niente password. L'email e' un predicato, non
+	     torna mai fuori. Niente join su stato: id_stato sta gia' su utente. -->
+	<select id="findChiamanteByCodiceAccountEmail" resultMap="chiamanteMap">
+		SELECT
+			u.ID AS chiamante_ID,
+			r.DESCRIZIONE AS chiamante_RUOLO,
+			u.ID_STATO AS chiamante_ID_STATO
+		FROM utente u
+			LEFT JOIN ruolo r ON u.ID_RUOLO = r.ID
+		WHERE u.CODICE_ACCOUNT = #{codiceAccount}
+		  AND u.EMAIL = #{email}
+	</select>
+
+	<!-- proiezione minima per l'autorizzazione. Chiamante e' immutabile (campi final):
+	     mapping via <constructor>, argomenti NELL'ORDINE del costruttore
+	     (id, ruoloDescrizione, idStato). Nessun setter, nessun campo PII. -->
+	<resultMap id="chiamanteMap" type="exolab.banca.model.Chiamante">
+		<constructor>
+			<idArg column="chiamante_ID" javaType="java.lang.Integer" />
+			<arg column="chiamante_RUOLO" javaType="java.lang.String" />
+			<arg column="chiamante_ID_STATO" javaType="java.lang.Integer" />
+		</constructor>
+	</resultMap>
 
 	<!-- scalari diretti + <association> per la FK ID_RUOLO. La password viene
 	     letta nell'entity ma NON viene mai esposta nella response (converter). -->
@@ -163,6 +153,7 @@
 		<result property="cognome" column="utente_COGNOME" />
 		<result property="email" column="utente_EMAIL" />
 		<result property="cf" column="utente_CF" />
+		<result property="codiceAccount" column="utente_CODICE_ACCOUNT" />
 		<result property="dataNascita" column="utente_DATA_NASCITA" />
 		<result property="numeroTelefono" column="utente_NUMERO_TELEFONO" />
 		<result property="indirizzoResidenza" column="utente_INDIRIZZO_RESIDENZA" />

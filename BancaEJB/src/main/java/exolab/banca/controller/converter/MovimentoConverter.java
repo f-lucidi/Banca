@@ -11,6 +11,7 @@ import exolab.banca.model.Movimento;
 import exolab.banca.model.TipoTransazione;
 import exolab.banca.utility.dto.MovimentoRequestDTO;
 import exolab.banca.utility.dto.MovimentoResponseDTO;
+import exolab.banca.utility.dto.MovimentoRigaResponseDTO;
 import exolab.banca.utility.dto.TipoTransazioneResponseDTO;
 import exolab.banca.utility.errors.BusinessException;
 
@@ -95,7 +96,7 @@ public class MovimentoConverter {
 		return movimentoResponseDTO;
 	}
 
-	/** Converte una lista di entity Movimento in lista di MovimentoResponseDTO. */
+	/** Converte una lista di entity Movimento in lista di MovimentoResponseDTO (ricca). */
 	public static List<MovimentoResponseDTO> convertiListaInResponse(List<Movimento> movimentiEntity)
 			throws BusinessException {
 		log.debug("inizio metodo convertiListaInResponse");
@@ -107,5 +108,43 @@ public class MovimentoConverter {
 		}
 		log.debug("convertiti {} movimenti in response", movimentiResponseDTO.size());
 		return movimentiResponseDTO;
+	}
+
+	/**
+	 * RIDUCE il DTO ricco alla RIGA magra dell'estratto conto: tiene scalari e
+	 * tipoTransazione, lascia cadere il conto (utente/carta). Non riparte dall'entity
+	 * apposta: cosi' la scrematura per ruolo resta sui DTO ricchi con l'UNICO predicato
+	 * {@code ContoValidation.isVisibileAlCliente(ContoResponseDTO, ...)}, e qui si toglie
+	 * solo cio' che non deve viaggiare.
+	 */
+	public static MovimentoRigaResponseDTO convertiResponseInRiga(MovimentoResponseDTO movimentoResponseDTO)
+			throws BusinessException {
+		log.debug("inizio metodo convertiResponseInRiga, dto={}", movimentoResponseDTO);
+		if (null == movimentoResponseDTO) {
+			throw new BusinessException("Movimento da convertire non valorizzato");
+		}
+		MovimentoRigaResponseDTO movimentoRigaDTO = new MovimentoRigaResponseDTO();
+		movimentoRigaDTO.setId(movimentoResponseDTO.getId());
+		movimentoRigaDTO.setImporto(movimentoResponseDTO.getImporto());
+		movimentoRigaDTO.setCausale(movimentoResponseDTO.getCausale());
+		movimentoRigaDTO.setDataMovimento(movimentoResponseDTO.getDataMovimento());
+		// il tipoTransazione e' gia' un DTO: lo si riusa cosi' com'e'
+		movimentoRigaDTO.setTipoTransazione(movimentoResponseDTO.getTipoTransazione());
+		log.debug("riga convertita: {}", movimentoRigaDTO);
+		return movimentoRigaDTO;
+	}
+
+	/** Riduce una lista di MovimentoResponseDTO ricchi a lista MAGRA di MovimentoRigaResponseDTO. */
+	public static List<MovimentoRigaResponseDTO> convertiListaInRighe(List<MovimentoResponseDTO> movimentiResponseDTO)
+			throws BusinessException {
+		log.debug("inizio metodo convertiListaInRighe");
+		List<MovimentoRigaResponseDTO> movimentiRigaDTO = new ArrayList<>();
+		if (null != movimentiResponseDTO) {
+			for (MovimentoResponseDTO movimentoResponseDTO : movimentiResponseDTO) {
+				movimentiRigaDTO.add(convertiResponseInRiga(movimentoResponseDTO));
+			}
+		}
+		log.debug("convertiti {} movimenti in righe", movimentiRigaDTO.size());
+		return movimentiRigaDTO;
 	}
 }

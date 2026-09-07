@@ -1,6 +1,9 @@
 package exolab.banca.controller;
 
 import exolab.banca.controller.interfaces.IUtenteController;
+import java.math.BigInteger;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -16,7 +19,9 @@ import exolab.banca.controller.validations.UtenteValidation;
 import exolab.banca.crud.DashboardRepository;
 import exolab.banca.crud.SqlSessionHandler;
 import exolab.banca.crud.UtenteRepository;
+import exolab.banca.model.Chiamante;
 import exolab.banca.model.Utente;
+import exolab.banca.utility.constants.RegexCostanti;
 import exolab.banca.utility.dto.UtenteRequestDTO;
 import exolab.banca.utility.dto.UtenteResponseDTO;
 import exolab.banca.utility.errors.BusinessException;
@@ -34,15 +39,20 @@ import exolab.banca.utility.errors.ValidazioneException;
  * <li>AUTONOMI (senza SqlSession in firma, es. {@link #creaUtente}): aprono la
  * PROPRIA sessione (begin() in scrittura, getSqlSession() in sola lettura),
  * committano in scrittura, chiudono nel finally. Li chiama l'ApiImpl;</li>
- * <li>INTERNI (con SqlSession come PRIMO parametro, es. {@link #findById}):
- * lavorano sulla sessione di CHI li chiama. NON devono MAI usare
- * getSqlSession(): aprirebbero una seconda transazione, e l'operazione di chi
- * li ha chiamati smetterebbe di essere atomica.</li>
+ * <li>INTERNI (con SqlSession come PRIMO parametro, es.
+ * {@link #aggiornaStato}): lavorano sulla sessione di CHI li chiama. NON devono
+ * MAI usare getSqlSession(): aprirebbero una seconda transazione, e
+ * l'operazione di chi li ha chiamati smetterebbe di essere atomica.</li>
  * </ul>
  */
 @Stateful
 public class UtenteController extends SqlSessionHandler implements IUtenteController {
 	private static final Logger log = LogManager.getLogger(UtenteController.class);
+
+	// metodo di PROVA per lo scheduler: stampa e basta.
+	public void stampaTest() {
+		System.out.println("(UTENTE-CONTROLLER) metodo di test invocato");
+	}
 
 //	/**
 //	 * AUTONOMO: login. Unica operazione PUBBLICA del progetto - qui il chiamante e'
@@ -69,22 +79,28 @@ public class UtenteController extends SqlSessionHandler implements IUtenteContro
 		log.debug("inizio metodo creaUtente");
 		List<String> listaErrori = new ArrayList<>();
 		try {
-			// creazione riservata all'operatore: autenticazione + ADMIN, PRIMA di begin()
-			Utente chiamanteDaVerificare = findByEmail(getSqlSession(), richiestaUtenteDTO.getEmailChiamante().trim());
-			if (AutorizzazioneValidator.verificaOperatore(chiamanteDaVerificare, listaErrori).size() > 0) {
-				throw new BusinessException(TipoErrore.ACCESSO_NEGATO, String.join("; ", listaErrori));
-			} else {
-				validazioniUtente(listaErrori, richiestaUtenteDTO);
-				begin();
-				// converto, inserisco e RICARICO con ruolo/stato dal JOIN (email/cf duplicati
-				// -> VIOLAZIONE_VINCOLO 409; ID_RUOLO inesistente/nullo -> 409 sul vincolo FK)
-				Utente utenteDaInserire = UtenteConverter.convertiRichiestaInUtente(richiestaUtenteDTO);
-				new UtenteRepository().insert(getSqlSession(), utenteDaInserire);
-				Utente utenteRicaricato = new UtenteRepository().findById(getSqlSession(), utenteDaInserire.getId());
-				UtenteResponseDTO utenteInserito = UtenteConverter.convertiUtenteInResponse(utenteRicaricato);
-				commit();
-				return utenteInserito;
-			}
+			// creazione riservata all'operatore: guard identita' + ruolo ADMIN (lancia da
+			// se',
+			// PRIMA di begin())
+			validazioneChiamanteEOperatore(richiestaUtenteDTO.getCodiceAccount(),
+					richiestaUtenteDTO.getEmailChiamante(), listaErrori);
+			validazioniUtente(listaErrori, richiestaUtenteDTO);
+			begin();
+			// converto, inserisco e RICARICO con ruolo/stato dal JOIN (email/cf duplicati
+			// -> VIOLAZIONE_VINCOLO 409; ID_RUOLO inesistente/nullo -> 409 sul vincolo FK)
+			Utente utenteDaInserire = UtenteConverter.convertiRichiestaInUtente(richiestaUtenteDTO);
+			// CODICE ACCOUNT deciso dal SERVER, come il RUM del mandato (e la
+			// dataMovimento):
+			// generato dal CF gia' validato, mai preso dal client. L'UNIQUE a DB e' la rete
+			// di
+			// sicurezza; una collisione qui emerge come VIOLAZIONE_VINCOLO (409) dal
+			// repository.
+			utenteDaInserire.setCodiceAccount(generaCodiceAccount(utenteDaInserire.getCf()));
+			new UtenteRepository().insert(getSqlSession(), utenteDaInserire);
+			Utente utenteRicaricato = new UtenteRepository().findById(getSqlSession(), utenteDaInserire.getId());
+			UtenteResponseDTO utenteInserito = UtenteConverter.convertiUtenteInResponse(utenteRicaricato);
+			commit();
+			return utenteInserito;
 		} catch (ValidazioneException eccezione) {
 			log.error("errore tecnico nella validazione di creaUtente, eseguo rollback", eccezione);
 			rollbackSeAttiva("creaUtente");
@@ -139,29 +155,102 @@ public class UtenteController extends SqlSessionHandler implements IUtenteContro
 	}
 
 	/**
+	 * Guard d'IDENTITA' + PROPRIETA' per le operazioni su un utente BERSAGLIO
+	 * ({@code idTitolare}): valida sintatticamente il chiamante (codice+email ->
+	 * 400 col validatore UNICO condiviso), lo risolve col cross-check
+	 * ({@code identificaChiamante}), verifica che sia ATTIVO (403) e che sia il
+	 * TITOLARE del bersaglio o un OPERATORE (403). Accumula in {@code errori} (la
+	 * lista del chiamante) e lancia al PRIMO gate fallito, sempre PRIMA di begin().
+	 * E' un guard: non ritorna il {@link Chiamante}, che a valle non serve. Lascia
+	 * PROPAGARE: il try/catch con rollback e' del metodo-endpoint chiamante.
+	 */
+	private void validazioneChiamanteETitolare(String codiceAccount, String emailChiamante, Integer idTitolare,
+			List<String> errori) throws BusinessException {
+		if (UtenteValidation.validaSintatticaIdentitaChiamante(codiceAccount, emailChiamante, errori).size() > 0) {
+			throw new BusinessException(TipoErrore.VALIDAZIONE, String.join("; ", errori));
+		} else {
+			Chiamante utenteDaVerificare = identificaChiamante(getSqlSession(), codiceAccount.trim(),
+					emailChiamante.trim());
+			if (AutorizzazioneValidator.verificaChiamanteAttivo(utenteDaVerificare, errori).size() > 0) {
+				throw new BusinessException(TipoErrore.ACCESSO_NEGATO, String.join("; ", errori));
+			} else if (AutorizzazioneValidator.verificaTitolareOOperatore(utenteDaVerificare, idTitolare, errori)
+					.size() > 0) {
+				throw new BusinessException(TipoErrore.ACCESSO_NEGATO, String.join("; ", errori));
+			}
+		}
+	}
+
+	/**
+	 * Guard d'IDENTITA' + RUOLO OPERATORE per le operazioni riservate all'operatore
+	 * (es. {@code creaUtente}): valida sintatticamente il chiamante (codice+email
+	 * -> 400 col validatore UNICO condiviso), lo risolve col cross-check
+	 * ({@code identificaChiamante}) e verifica che sia un OPERATORE attivo (403).
+	 * Gemello di {@link #validazioneChiamanteETitolare} per i casi senza
+	 * bersaglio/proprieta'. Lascia PROPAGARE: il try/catch con rollback e' del
+	 * metodo-endpoint chiamante.
+	 */
+	private void validazioneChiamanteEOperatore(String codiceAccount, String emailChiamante, List<String> errori)
+			throws BusinessException {
+		if (UtenteValidation.validaSintatticaIdentitaChiamante(codiceAccount, emailChiamante, errori).size() > 0) {
+			throw new BusinessException(TipoErrore.VALIDAZIONE, String.join("; ", errori));
+		}
+		Chiamante chiamanteDaVerificare = identificaChiamante(getSqlSession(), codiceAccount.trim(),
+				emailChiamante.trim());
+		if (AutorizzazioneValidator.verificaOperatore(chiamanteDaVerificare, errori).size() > 0) {
+			throw new BusinessException(TipoErrore.ACCESSO_NEGATO, String.join("; ", errori));
+		}
+	}
+
+	/**
+	 * CODICE ACCOUNT univoco, generato dal SERVER alla creazione: gemello di
+	 * {@code MandatoController.generaRum}.
+	 * {@link RegexCostanti#CODICE_ACCOUNT_PREFISSO} + 14 cifre derivate dal CF
+	 * (SHA-256 -> intero positivo -> mod 10^14). Il prefisso viene dalla SORGENTE
+	 * UNICA condivisa con la regex {@link RegexCostanti#CODICE_ACCOUNT}, cosi'
+	 * generatore e validazione non divergono.
+	 *
+	 * Derivazione dal CF PROVVISORIA (dati di studio): essendo deterministica e
+	 * senza segreto e' ricalcolabile da chi conosce l'algoritmo. La versione
+	 * definitiva usera' HMAC + pepper segreto (letto dalla config, fuori dal repo):
+	 * bastera' sostituire il corpo di questo metodo, il resto - formato, colonna,
+	 * insert - resta identico.
+	 */
+	private String generaCodiceAccount(String cf) throws BusinessException {
+		log.debug("inizio metodo generaCodiceAccount");
+		try {
+			// MessageDigest class provides applications the functionality of a message
+			// digest algorithm, such as SHA-1 or SHA-256. Message digests are secure
+			// one-way hash functions that take arbitrary-sized data and output a
+			// fixed-length hash value.
+			byte[] digest = MessageDigest.getInstance("SHA-256")
+					.digest(cf.trim().toUpperCase().getBytes(StandardCharsets.US_ASCII));
+			// intero POSITIVO dal digest (signum 1), poi le ultime 14 cifre decimali
+			long cifre = new BigInteger(1, digest).mod(BigInteger.TEN.pow(14)).longValue();
+			return RegexCostanti.CODICE_ACCOUNT_PREFISSO + String.format("%014d", cifre);
+		} catch (Exception eccezione) {
+			log.error("errore tecnico in generaCodiceAccount", eccezione);
+			throw new BusinessException("Errore durante la generazione del codice account", eccezione);
+		}
+	}
+
+	/**
 	 * AUTONOMO: l'operatore aggiorna chiunque; il cliente solo il PROPRIO profilo
 	 * (id del DTO == id del chiamante), altrimenti 403. Scrittura: commit qui.
 	 */
 	public UtenteResponseDTO aggiornaUtente(UtenteRequestDTO richiestaUtenteDTO) throws BusinessException {
 		log.debug("inizio metodo aggiornaUtente");
 		try {
-			// il cliente puo' aggiornare solo il PROPRIO profilo (id del DTO == suo id),
-			// l'operatore chiunque. Autenticazione + proprieta', PRIMA di begin().
-			List<String> erroriAutorizzazione = new ArrayList<>();
-			Utente utenteDaVerificare = findByEmail(getSqlSession(), richiestaUtenteDTO.getEmailChiamante().trim());
-			if (AutorizzazioneValidator.verificaChiamanteAttivo(utenteDaVerificare, erroriAutorizzazione)
-					.size() > 0) {
-				throw new BusinessException(TipoErrore.ACCESSO_NEGATO, String.join("; ", erroriAutorizzazione));
-			}
-			if (AutorizzazioneValidator
-					.verificaTitolareOOperatore(utenteDaVerificare, richiestaUtenteDTO.getId(), erroriAutorizzazione)
-					.size() > 0) {
-				throw new BusinessException(TipoErrore.ACCESSO_NEGATO, String.join("; ", erroriAutorizzazione));
-			}
-			// validazione PRIMA di begin() (come creaUtente): sono letture
-			// (getSqlSession in sola lettura), e se fallisce non apriamo una
-			// transazione da rollare subito dopo
 			List<String> erroriValidazione = new ArrayList<>();
+			List<String> erroriAutorizzazione = new ArrayList<>();
+			// identita' + PROPRIETA' (400/403): il cliente aggiorna solo il PROPRIO profilo
+			// (id del DTO == suo id), l'operatore chiunque. Guard che lancia da se', PRIMA
+			// di begin().
+			validazioneChiamanteETitolare(richiestaUtenteDTO.getCodiceAccount(), richiestaUtenteDTO.getEmailChiamante(),
+					richiestaUtenteDTO.getId(), erroriAutorizzazione);
+			// validazione PRIMA di begin() (come creaUtente): sono letture (getSqlSession
+			// in
+			// sola lettura), e se fallisce non apriamo una transazione da rollare subito
+			// dopo
 			validazioniUtenteUpdate(erroriValidazione, richiestaUtenteDTO);
 			begin();
 			// esistenza: se manca lancia EntitaNonTrovataException prima di aggiornare
@@ -260,8 +349,6 @@ public class UtenteController extends SqlSessionHandler implements IUtenteContro
 		} catch (Exception eccezione) {
 			log.error("errore inatteso in findPaginaUtenti", eccezione);
 			throw new BusinessException("Errore durante il recupero della pagina di utenti", eccezione);
-		} finally {
-			log.debug("uscita dal metodo findPaginaUtenti");
 		}
 	}
 
@@ -280,52 +367,34 @@ public class UtenteController extends SqlSessionHandler implements IUtenteContro
 		} catch (Exception eccezione) {
 			log.error("errore inatteso in contaUtenti", eccezione);
 			throw new BusinessException("Errore durante il conteggio degli utenti", eccezione);
-		} finally {
-			log.debug("uscita dal metodo contaUtenti");
 		}
 	}
 
 	/**
-	 * Lookup per id -> UtenteResponseDTO (col ruolo annidato). Usato dalla testa
-	 * per il filtro di autorizzazione, per risolvere il ruolo REALE del chiamante.
-	 * Sola lettura. findById del repository lancia EntitaNonTrovataException se
-	 * l'id non esiste.
+	 * IDENTIFICAZIONE del chiamante per CODICE ACCOUNT, con congruenza dell'email:
+	 * il path a codice per risolvere il chiamante. Il controller avvolge il
+	 * repository, invece di lasciare che le teste chiamino il repo direttamente.
+	 * Delega al lookup PROIETTATO
+	 * {@link UtenteRepository#findChiamanteByCodiceAccountEmail}
+	 * ({@code WHERE codice_account = ? AND email = ?}): ritorna il
+	 * {@link Chiamante} (id, ruolo, stato) SOLO se codice ed email sono dello
+	 * STESSO utente, altrimenti {@code null} (opaco). Niente PII, niente password.
+	 * Sola lettura sulla sessione di chi chiama.
 	 */
-	public UtenteResponseDTO findById(SqlSession sessione, Integer id) throws BusinessException {
-		log.debug("inizio metodo findById, id={}", id);
+	public Chiamante identificaChiamante(SqlSession sessione, String codiceAccount, String email)
+			throws BusinessException {
+		log.debug("inizio metodo identificaChiamante, codiceAccount={}", codiceAccount);
 		try {
-			Utente utenteTrovato = new UtenteRepository().findById(sessione, id);
-			log.debug("trovato {}", utenteTrovato);
-			return UtenteConverter.convertiUtenteInResponse(utenteTrovato);
+			Chiamante chiamante = new UtenteRepository().findChiamanteByCodiceAccountEmail(sessione, codiceAccount,
+					email);
+			log.debug("identificato {}", chiamante);
+			return chiamante;
 		} catch (BusinessException eccezione) {
-			// include EntitaNonTrovataException (id inesistente): la rilancio INTATTA cosi'
-			// la testa/filtro la riconosce e risponde 401
-			log.error("errore di business in findById", eccezione);
+			log.error("errore di business in identificaChiamante", eccezione);
 			throw eccezione;
 		} catch (Exception eccezione) {
-			log.error("errore inatteso in findById", eccezione);
-			throw new BusinessException("Errore durante il recupero dell'utente con id " + id, eccezione);
-		} finally {
-			log.debug("uscita dal metodo findById");
-		}
-	}
-
-	public Utente findByEmail(SqlSession sessione, String email) throws BusinessException {
-		log.debug("inizio metodo findByEmail, email={}", email);
-		try {
-			Utente utenteTrovato = new UtenteRepository().findByEmail(sessione, email);
-			log.debug("trovato {}", utenteTrovato);
-			return utenteTrovato;
-		} catch (BusinessException eccezione) {
-			// include EntitaNonTrovataException (id inesistente): la rilancio INTATTA cosi'
-			// la testa/filtro la riconosce e risponde 401
-			log.error("errore di business in findById", eccezione);
-			throw eccezione;
-		} catch (Exception eccezione) {
-			log.error("errore inatteso in findById", eccezione);
-			throw new BusinessException("Errore durante il recupero dell'utente con email " + email, eccezione);
-		} finally {
-			log.debug("uscita dal metodo findByEmail");
+			log.error("errore inatteso in identificaChiamante", eccezione);
+			throw new BusinessException("Errore durante l'identificazione del chiamante", eccezione);
 		}
 	}
 

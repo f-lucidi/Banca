@@ -42,6 +42,9 @@ public interface ContoMapper {
 	/** Lookup per IBAN (serve al bonifico: il destinatario si indica per IBAN). */
 	Conto findByIban(String iban);
 
+	/** Esistenza per IBAN senza caricare l'aggregato: per il pre-check anti-duplicato. */
+	int countByIban(String iban);
+
 	/** Lookup per ID_CARTA (serve al pagamento con carta: dalla carta al conto da addebitare). */
 	Conto findByIdCarta(Integer idCarta);
 

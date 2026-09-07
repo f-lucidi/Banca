@@ -23,6 +23,10 @@ public class Utente {
 	private String cognome;
 	private String email;
 	private String cf;
+	// CODICE_ACCOUNT (NOT NULL UNIQUE): identificatore opaco generato dal SERVER alla
+	// creazione (derivato dal CF). Rimpiazzera' l'email come identificatore del chiamante.
+	// Come DATA_NASCITA/PASSWORD/ID_STATO NON e' aggiornabile: si scrive solo in insert.
+	private String codiceAccount;
 	// DATA_NASCITA: nullable a DB per ora (i vecchi utenti non ce l'hanno). Come PASSWORD
 	// e ID_STATO NON e' aggiornabile: si scrive solo in insert, l'update la esclude.
 	private LocalDate dataNascita;
@@ -96,6 +100,14 @@ public class Utente {
 		this.cf = cf;
 	}
 
+	public String getCodiceAccount() {
+		return codiceAccount;
+	}
+
+	public void setCodiceAccount(String codiceAccount) {
+		this.codiceAccount = codiceAccount;
+	}
+
 	public LocalDate getDataNascita() {
 		return dataNascita;
 	}
@@ -164,7 +176,8 @@ public class Utente {
 	public String toString() {
 		// password volutamente esclusa (dato sensibile): l'entity viene loggata
 		return "Utente [id=" + id + ", nome=" + nome + ", cognome=" + cognome + ", email=" + email + ", cf=" + cf
-				+ ", dataNascita=" + dataNascita + ", numeroTelefono=" + numeroTelefono + ", indirizzoResidenza="
+				+ ", codiceAccount=" + codiceAccount + ", dataNascita=" + dataNascita + ", numeroTelefono="
+				+ numeroTelefono + ", indirizzoResidenza="
 				+ indirizzoResidenza + ", professione=" + professione + ", ruolo=" + ruolo + ", stato=" + stato + "]";
 	}
 

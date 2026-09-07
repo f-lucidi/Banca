@@ -15,6 +15,7 @@ import exolab.banca.controller.interfaces.IMovimentoController;
 import exolab.banca.utility.dto.ChiamanteRequestDTO;
 import exolab.banca.utility.dto.MovimentoRequestDTO;
 import exolab.banca.utility.dto.MovimentoResponseDTO;
+import exolab.banca.utility.dto.MovimentoRigaResponseDTO;
 import exolab.banca.utility.dto.PagamentoRequestDTO;
 import javax.ws.rs.core.Response;
 import exolab.banca.utility.errors.BusinessException;
@@ -42,10 +43,12 @@ public class MovimentoApiImpl implements MovimentoApi {
 
 	@Override
 	public Response getAllMovimenti(ChiamanteRequestDTO richiestaChiamanteDTO) {
+		String codiceAccount = richiestaChiamanteDTO.getCodiceAccount();
 		String emailChiamante = richiestaChiamanteDTO.getEmailChiamante();
-		log.debug("inizio metodo getAllMovimenti in MovimentoApiImpl, emailChiamante={}", emailChiamante);
+		log.debug("inizio metodo getAllMovimenti in MovimentoApiImpl, codiceAccount={}", codiceAccount);
 		try {
-			List<MovimentoResponseDTO> movimentiTrovati = movimentoController.getAllMovimenti(emailChiamante);
+			List<MovimentoRigaResponseDTO> movimentiTrovati = movimentoController.getAllMovimenti(codiceAccount,
+					emailChiamante);
 			return CostruttoreRisposta.build(movimentiTrovati, HttpURLConnection.HTTP_OK);
 		} catch (BusinessException eccezione) {
 			return CostruttoreRisposta.buildRisposta(eccezione.getMessage(), eccezione.getTipo().getStatusCode());
@@ -59,7 +62,7 @@ public class MovimentoApiImpl implements MovimentoApi {
 		log.debug("inizio metodo getMovimentoById in MovimentoApiImpl, id={}", richiestaMovimentoDTO.getId());
 		try {
 			MovimentoResponseDTO movimentoTrovato = movimentoController.getMovimentoById(richiestaMovimentoDTO.getId(),
-					richiestaMovimentoDTO.getEmailChiamante());
+					richiestaMovimentoDTO.getCodiceAccount(), richiestaMovimentoDTO.getEmailChiamante());
 			return CostruttoreRisposta.build(movimentoTrovato, HttpURLConnection.HTTP_OK);
 		} catch (BusinessException eccezione) {
 			return CostruttoreRisposta.buildRisposta(eccezione.getMessage(), eccezione.getTipo().getStatusCode());

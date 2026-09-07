@@ -167,4 +167,28 @@ public interface RegexCostanti {
 	 * malformato PRIMA di interrogare il DB.
 	 */
 	String RUM = "^" + RUM_PREFISSO + "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$";
+
+	/**
+	 * Prefisso del CODICE ACCOUNT, SORGENTE UNICA condivisa da chi lo GENERA
+	 * ({@code UtenteController.generaCodiceAccount}) e da chi lo VALIDA ({@link #CODICE_ACCOUNT}),
+	 * esattamente come {@link #RUM_PREFISSO}: stanno insieme apposta, cosi' un cambio di
+	 * prefisso non puo' far divergere generatore e regex.
+	 *
+	 * CODICE ISTITUTO a 5 cifre (sul modello dell'ABI di un IBAN): al posto della
+	 * vecchia stringa "ACC-", cosi' il codice account e' interamente NUMERICO.
+	 * "05428" e' un PLACEHOLDER: va sostituito col codice reale della banca. E' un
+	 * dato PUBBLICO (identifica l'istituto), non un segreto: il segreto che rende il
+	 * codice non-ricalcolabile e' il pepper dell'HMAC, che vivra' in config, non qui.
+	 */
+	String CODICE_ACCOUNT_PREFISSO = "05428";
+
+	/**
+	 * CODICE ACCOUNT come lo genera il backend: {@link #CODICE_ACCOUNT_PREFISSO} (5 cifre,
+	 * codice istituto) + 14 cifre derivate dal CF (SHA-256 -> intero -> mod 10^14) = 19
+	 * cifre, interamente NUMERICO. Rispecchia il vincolo UNIQUE su UTENTE.CODICE_ACCOUNT.
+	 * Identificatore opaco del chiamante, destinato a rimpiazzare l'email. La derivazione
+	 * dal CF e' provvisoria (dati di studio): la versione definitiva usera' HMAC + pepper
+	 * segreto, senza cambiare questo contratto di formato.
+	 */
+	String CODICE_ACCOUNT = "^" + CODICE_ACCOUNT_PREFISSO + "[0-9]{14}$";
 }
