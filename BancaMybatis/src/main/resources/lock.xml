@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+	"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!--
+	Lock GLOBALE a DB via DBMS_LOCK: il "gemello" cross-nodo del ReentrantLock del
+	LockManager (difesa in profondita'). NON tocca dati: e' un semaforo con nome
+	(id numerico fisso, lo stesso per tutta l'app). Tutti chiedono lo STESSO id in
+	X_MODE (esclusivo) -> uno alla volta, ma valido tra sessioni e tra nodi.
+
+	REQUEST ritorna in 'esito': 0=preso, 1=timeout, 2=deadlock, 3=parametro errato,
+	4=gia' posseduto dalla sessione, 5=handle illegale. release_on_commit=FALSE: il
+	commit NON rilascia il lock, lo rilasciamo noi esplicitamente (RELEASE nel finally).
+-->
+<mapper namespace="exolab.banca.mapper.LockMapper">
+
+	<!-- ATTESA CON TIMEOUT: la usano i controller (timeout in secondi nel parametro). -->
+	<update id="richiediLockEsclusivoConTimeout" statementType="CALLABLE" parameterType="map">
+		BEGIN
+			#{esito, mode=OUT, jdbcType=INTEGER} := DBMS_LOCK.REQUEST(
+				id => #{lockId, mode=IN, jdbcType=INTEGER},
+				lockmode => DBMS_LOCK.X_MODE,
+				timeout => #{timeout, mode=IN, jdbcType=INTEGER},
+				release_on_commit => FALSE);
+		END;
+	</update>
+
+	<!-- ATTESA BLOCCANTE (DBMS_LOCK.MAXWAIT = all'infinito): la usa lo scheduler, che
+		deve finire a prescindere. -->
+	<update id="richiediLockEsclusivoBloccante" statementType="CALLABLE" parameterType="map">
+		BEGIN
+			#{esito, mode=OUT, jdbcType=INTEGER} := DBMS_LOCK.REQUEST(
+				id => #{lockId, mode=IN, jdbcType=INTEGER},
+				lockmode => DBMS_LOCK.X_MODE,
+				timeout => DBMS_LOCK.MAXWAIT,
+				release_on_commit => FALSE);
+		END;
+	</update>
+
+	<!-- RELEASE: da chiamare SEMPRE nel finally, prima di chiudere la sessione. -->
+	<update id="rilasciaLock" statementType="CALLABLE" parameterType="map">
+		BEGIN
+			#{esito, mode=OUT, jdbcType=INTEGER} := DBMS_LOCK.RELEASE(
+				id => #{lockId, mode=IN, jdbcType=INTEGER});
+		END;
+	</update>
+
+</mapper>

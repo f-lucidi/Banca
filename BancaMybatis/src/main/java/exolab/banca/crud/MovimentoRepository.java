@@ -127,6 +127,20 @@ public class MovimentoRepository {
 	}
 
 	/**
+	 * BATCH scaduti-OTP: pagamenti carta IN_ELABORAZIONE con OTP scaduto. Errori
+	 * tecnici -> BusinessException (500).
+	 */
+	public List<Movimento> findPagamentiCartaScaduti(SqlSession sessione) throws BusinessException {
+		log.debug("[MovimentoRepository] findPagamentiCartaScaduti - START");
+		try {
+			return getMapper(sessione).findPagamentiCartaScaduti();
+		} catch (Exception eccezione) {
+			log.error("[MovimentoRepository] findPagamentiCartaScaduti - ERRORE", eccezione);
+			throw new BusinessException("Errore durante il recupero dei pagamenti carta scaduti", eccezione);
+		}
+	}
+
+	/**
 	 * true se il titolare (per numero carta) ha gia' un pagamento IN_ELABORAZIONE.
 	 * Espone come BOOLEAN il COUNT del mapper, cosi' il controller esprime
 	 * l'invariante 1-pending senza confronti su null.

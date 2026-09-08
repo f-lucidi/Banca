@@ -38,6 +38,8 @@ public interface IMovimentoController {
 
 	Movimento findInElaborazioneByNumeroCarta(SqlSession sessione, String numeroCarta) throws BusinessException;
 
+	List<Movimento> findPagamentiCartaScaduti(SqlSession sessione) throws BusinessException;
+
 	void incrementaTentativi(SqlSession sessione, Integer id) throws BusinessException;
 
 	void aggiornaStato(SqlSession sessione, Integer id, Integer idStato) throws BusinessException;

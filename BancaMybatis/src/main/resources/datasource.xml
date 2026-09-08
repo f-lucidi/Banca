@@ -34,6 +34,7 @@
 		<mapper resource="dashboard.xml" />
 		<mapper resource="mandato.xml" />
 		<mapper resource="otpVerifica.xml" />
+		<mapper resource="lock.xml" />
 	</mappers>
 
 </configuration>

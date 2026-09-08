@@ -127,18 +127,13 @@ public interface ApiPaths {
 
 	/**
 	 * Base path della risorsa MANDATO: endpoint ESTERNO (server-to-server), consumato
-	 * da un sistema terzo (es. la libreria) e non dal frontend. Come PAGAMENTI_CARTA
-	 * il chiamante e' una macchina autenticata per CARTA (sottoscrizione) o per RUM
-	 * (addebito), non un Utente con emailChiamante.
+	 * da un sistema terzo (es. la libreria) e non dal frontend. Oggi espone la sola
+	 * REVOCA (aggiornaStato), autenticata dal RUM. La SOTTOSCRIZIONE NON e' piu' qui:
+	 * e' passata al flusso del pagamento carta (FASE 1 su /createPagamento con
+	 * tipo=RID_SOTTOSCRIZIONE, poi conferma OTP su /confermaPagamentoCarta che crea il
+	 * mandato e torna il RUM).
 	 */
 	String MANDATI = "/mandati";
-
-	/**
-	 * Sotto-path per la SOTTOSCRIZIONE del mandato (POST, PagamentoRequestDTO con
-	 * tipo=RID_SOTTOSCRIZIONE nel body): verifica la carta e crea il mandato,
-	 * rispondendo col RUM.
-	 */
-	String CREA_MANDATO = "/creaMandato";
 
 	/**
 	 * Sotto-path per l'ADDEBITO mensile (POST, PagamentoRequestDTO con tipo=RID_ADDEBITO

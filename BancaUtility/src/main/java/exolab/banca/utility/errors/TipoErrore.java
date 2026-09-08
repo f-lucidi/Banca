@@ -76,7 +76,21 @@ public enum TipoErrore {
 	 */
 	NON_IMPLEMENTATO(HttpURLConnection.HTTP_NOT_IMPLEMENTED),
 
-	NON_ACCETTATO(HttpURLConnection.HTTP_NOT_ACCEPTABLE);
+	NON_ACCETTATO(HttpURLConnection.HTTP_NOT_ACCEPTABLE),
+
+	/**
+	 * Precondizione non soddisfatta: l'operazione presuppone una risorsa che non
+	 * c'e'. Usato dalla conferma pagamento carta quando non esiste alcun pending
+	 * (IN_ELABORAZIONE) per quella carta -> 412.
+	 */
+	PRECONDIZIONE_FALLITA(HttpURLConnection.HTTP_PRECON_FAILED),
+
+	/**
+	 * Servizio temporaneamente non disponibile: il batch dello scheduler tiene il
+	 * lock in scrittura e la richiesta non ha preso il turno entro il timeout. Non
+	 * e' un rifiuto ne' un guasto: e' "riprova a breve" -> 503.
+	 */
+	SERVIZIO_NON_DISPONIBILE(HttpURLConnection.HTTP_UNAVAILABLE);
 
 	/**
 	 * Codice HTTP della natura, dichiarato qui accanto al nome invece che in uno

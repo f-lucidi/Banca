@@ -10,18 +10,21 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import exolab.banca.controller.interfaces.ICommonController;
+import exolab.banca.utility.dto.MandatoResponseDTO;
 import exolab.banca.utility.dto.PagamentoCartaConfermaRequestDTO;
 import exolab.banca.utility.dto.PagamentoCartaRequestDTO;
 import exolab.banca.utility.dto.PagamentoCartaResponseDTO;
 import javax.ws.rs.core.Response;
 import exolab.banca.utility.errors.BusinessException;
+import exolab.banca.utility.errors.TipoErrore;
 
 /**
  * Implementazione dell'endpoint ESTERNO di pagamento con carta.
  *
- * Adapter sottile come gli altri ApiImpl: delega alla testa e mappa il TipoErrore
- * sui codici HTTP (VALIDAZIONE -> 400, VIOLAZIONE_VINCOLO -> 409, TECNICO -> 500,
- * eccezione imprevista -> 500 generico). Lo statusCode viaggia nel ResponseDTO.
+ * Adapter sottile: delega alla testa e mappa il TipoErrore sui codici HTTP. Il lock
+ * col batch scheduler NON e' qui: lo prende la testa, al confine transazionale (READ
+ * lock nei metodi che aprono begin()). Se il batch e' in corso, la testa lancia
+ * BusinessException(SERVIZIO_NON_DISPONIBILE) -> qui diventa 503.
  */
 public class PagamentoCartaApiImpl implements PagamentoCartaApi {
 	private static final Logger log = LogManager.getLogger(PagamentoCartaApiImpl.class);
@@ -37,7 +40,6 @@ public class PagamentoCartaApiImpl implements PagamentoCartaApi {
 	 */
 	private static final String MESSAGGIO_RIFIUTO = "TRANSAZIONE RIFIUTATA";
 
-	// verifica carta + addebito sul conto: cross-aggregato, lo orchestra la testa
 	@Inject
 	private ICommonController commonController;
 
@@ -49,6 +51,12 @@ public class PagamentoCartaApiImpl implements PagamentoCartaApi {
 			// 201 Created: l'addebito e' un movimento nuovo
 			return CostruttoreRisposta.build(movimento, HttpURLConnection.HTTP_CREATED);
 		} catch (BusinessException eccezione) {
+			// "sistema in elaborazione" (batch scheduler in corso) NON e' un rifiuto: 503
+			// esplicito, cosi' il chiamante ritenta. Deroga consapevole all'opacita'.
+			if (TipoErrore.SERVIZIO_NON_DISPONIBILE == eccezione.getTipo()) {
+				log.warn("createPagamentoCarta respinto: sistema in elaborazione (batch scheduler)");
+				return CostruttoreRisposta.buildRisposta(eccezione.getMessage(), HttpURLConnection.HTTP_UNAVAILABLE);
+			}
 			// il PERCHE' vero lo logga gia' la testa; qui si annota l'esito al confine e
 			// si risponde OPACO. Lo status di un rifiuto di business e' SEMPRE 400, a
 			// prescindere dalla natura (VALIDAZIONE, VIOLAZIONE_VINCOLO, ...): anche il
@@ -63,15 +71,19 @@ public class PagamentoCartaApiImpl implements PagamentoCartaApi {
 	}
 
 	@Override
-	public Response confermaPagamentoCarta(PagamentoCartaConfermaRequestDTO dto) {
+	public Response confermaPagamentoCarta(PagamentoCartaConfermaRequestDTO richiestaConfermaPagamento) {
 		log.debug("inizio metodo confermaPagamentoCarta in PagamentoCartaApiImpl");
 		try {
-			commonController.confermaPagamentoCarta(dto);
+			MandatoResponseDTO esitoSottoscrizione = commonController.confermaPagamentoCarta(richiestaConfermaPagamento);
+			// prima rata di una sottoscrizione RID: la conferma dell'OTP ha creato il mandato,
+			// rispondo 201 + il RUM. Un pagamento carta normale torna null -> 200.
+			if (null != esitoSottoscrizione) {
+				return CostruttoreRisposta.build(esitoSottoscrizione, HttpURLConnection.HTTP_CREATED);
+			}
 			return CostruttoreRisposta.buildRisposta("Pagamento confermato", HttpURLConnection.HTTP_OK);
 		} catch (BusinessException eccezione) {
-			// A DIFFERENZA di createPagamentoCarta, qui lo status e' quello REALE del tipo
-			// (403 su OTP errato/rifiutato): deroga consapevole all'opacita', la libreria
-			// DEVE sapere se il codice e' sbagliato per far riprovare il titolare.
+			// Lo status e' quello REALE del tipo (403 su OTP errato, 412 se non c'e' pending,
+			// 503 se il batch e' in corso): la libreria DEVE distinguere i casi.
 			log.warn("confermaPagamentoCarta ({}): {}", eccezione.getTipo(), eccezione.getMessage());
 			return CostruttoreRisposta.buildRisposta(eccezione.getMessage(), eccezione.getTipo().getStatusCode());
 		} catch (Exception eccezione) {

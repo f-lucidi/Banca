@@ -72,4 +72,12 @@ public interface MovimentoMapper {
 	 * 1-pending in fase 1: il controller ne ricava un boolean, senza confronti su null.
 	 */
 	int contaInElaborazioneByNumeroCarta(String numeroCarta);
+
+	/**
+	 * BATCH scaduti-OTP: i pagamenti con carta rimasti IN_ELABORAZIONE con OTP gia'
+	 * scaduto (codice_otp non nullo, stato 1, SYSTIMESTAMP >= data_scadenza). Ritorna
+	 * movimenti MAGRI (id/otp/tentativi): allo storno lo scheduler rilegge il completo
+	 * con findById. Lista vuota se non ce ne sono.
+	 */
+	List<Movimento> findPagamentiCartaScaduti();
 }

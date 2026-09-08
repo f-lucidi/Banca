@@ -2,13 +2,14 @@ package exolab.banca.controller;
 
 import exolab.banca.controller.interfaces.ICommonController;
 import exolab.banca.controller.interfaces.IContoController;
-import exolab.banca.controller.interfaces.IMandatoController;
 import exolab.banca.controller.interfaces.IMovimentoController;
 import exolab.banca.controller.interfaces.ITipoTransazioneController;
 import exolab.banca.controller.interfaces.IUtenteController;
+import exolab.banca.concurrency.LockManager;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 import javax.inject.Inject;
 import javax.ejb.Stateful;
@@ -16,6 +17,7 @@ import javax.ejb.Stateful;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
+import exolab.banca.controller.converter.MandatoConverter;
 import exolab.banca.controller.converter.MovimentoConverter;
 import exolab.banca.controller.policy.AutorizzazioneValidator;
 import exolab.banca.controller.validations.CartaValidation;
@@ -44,11 +46,13 @@ import exolab.banca.utility.constants.StatoCostanti;
 import exolab.banca.utility.constants.StatoMandatoCostanti;
 import exolab.banca.utility.constants.StatoMovimentoCostanti;
 import exolab.banca.utility.constants.TipoPagamentoCostanti;
+import exolab.banca.utility.constants.RegexCostanti;
 import exolab.banca.utility.constants.TipoTransazioneCostanti;
 import exolab.banca.utility.dto.AddebitoResponseDTO;
 import exolab.banca.utility.dto.ContoResponseDTO;
 import exolab.banca.utility.dto.DashboardResponseDTO;
 import exolab.banca.utility.dto.GestoreTelefonicoResponseDTO;
+import exolab.banca.utility.dto.MandatoResponseDTO;
 import exolab.banca.utility.dto.MovimentoRequestDTO;
 import exolab.banca.utility.dto.MovimentoResponseDTO;
 import exolab.banca.utility.dto.PagamentoCartaConfermaRequestDTO;
@@ -121,10 +125,6 @@ public class CommonController extends SqlSessionHandler implements ICommonContro
 	private IMovimentoController movimentoController;
 	@Inject
 	private IUtenteController utenteController;
-	// RID_SOTTOSCRIZIONE: la creazione mandato e' un tentacolo AUTONOMO, la delego
-	// a lui
-	@Inject
-	private IMandatoController mandatoController;
 
 	private static final String CARTA_NON_VALIDA = "dati carta non validi";
 
@@ -185,6 +185,7 @@ public class CommonController extends SqlSessionHandler implements ICommonContro
 	private void cambiaStatoUtente(Integer id, Integer idStato, String codiceAccount, String emailChiamante)
 			throws BusinessException {
 		log.debug("inizio metodo cambiaStatoUtente, id={}, idStato={}", id, idStato);
+		new LockManager().eseguiLockConTimeout(); // lock esclusivo: in attesa (max 30s) se gira il batch
 		try {
 			// operazione riservata all'operatore: identita' (400) col validatore UNICO
 			// condiviso, poi risoluzione e ruolo ADMIN, PRIMA di begin()
@@ -214,6 +215,7 @@ public class CommonController extends SqlSessionHandler implements ICommonContro
 			rollbackSeAttiva("cambiaStatoUtente");
 			throw new BusinessException("Errore durante l'operazione cambiaStatoUtente", eccezione);
 		} finally {
+			new LockManager().rilasciaLock();
 			chiudiInSicurezza();
 			log.debug("uscita dal metodo cambiaStatoUtente");
 		}
@@ -234,6 +236,7 @@ public class CommonController extends SqlSessionHandler implements ICommonContro
 	 */
 	public MovimentoResponseDTO creaMovimento(MovimentoRequestDTO richiestaMovimentoDTO) throws BusinessException {
 		log.debug("inizio metodo creaMovimento");
+		new LockManager().eseguiLockConTimeout(); // lock esclusivo: in attesa (max 30s) se gira il batch
 		try {
 			List<String> errori = new ArrayList<>();
 			// identita' (400) col validatore UNICO condiviso, poi AUTENTICAZIONE (403)
@@ -275,6 +278,7 @@ public class CommonController extends SqlSessionHandler implements ICommonContro
 			rollbackSeAttiva("creaMovimento");
 			throw new BusinessException("Errore durante l'operazione creaMovimento", eccezione);
 		} finally {
+			new LockManager().rilasciaLock();
 			chiudiInSicurezza();
 			log.debug("uscita dal metodo creaMovimento");
 		}
@@ -297,11 +301,11 @@ public class CommonController extends SqlSessionHandler implements ICommonContro
 	 * manca il codice dietro.
 	 *
 	 * RITORNA Object, non piu' MovimentoResponseDTO: i branch classici (bonifico,
-	 * ricarica, F24) restano un movimento, ma i due branch RID hanno risposte
-	 * diverse - la SOTTOSCRIZIONE torna un MandatoResponseDTO (il RUM), l'ADDEBITO
-	 * un AddebitoResponseDTO (esito). L'ApiImpl mette comunque il risultato in
-	 * ResponseDTO.data, che e' Object, quindi il tipo comune non serve piu'
-	 * stretto.
+	 * ricarica, F24) restano un movimento, ma i branch RID hanno risposte diverse -
+	 * la SOTTOSCRIZIONE (FASE 1) torna null (apre solo la prima rata IN_ELABORAZIONE e
+	 * manda l'OTP; il RUM arriva dopo, alla conferma), l'ADDEBITO un AddebitoResponseDTO
+	 * (esito). L'ApiImpl mette comunque il risultato in ResponseDTO.data, che e' Object,
+	 * quindi il tipo comune non serve piu' stretto.
 	 */
 	public Object eseguiPagamento(PagamentoRequestDTO richiestaPagamentoDTO) throws BusinessException {
 		String tipo = richiestaPagamentoDTO.getTipo();
@@ -309,24 +313,38 @@ public class CommonController extends SqlSessionHandler implements ICommonContro
 		if (null == tipo || !TipoPagamentoCostanti.TIPI_AMMESSI.contains(tipo)) {
 			throw new BusinessException(TipoErrore.VALIDAZIONE, "tipo pagamento non valido: " + tipo);
 		}
-		switch (tipo) {
-		case TipoPagamentoCostanti.BONIFICO:
-			return eseguiBonifico(richiestaPagamentoDTO);
-		case TipoPagamentoCostanti.RICARICA:
-			return eseguiRicarica(richiestaPagamentoDTO);
-		case TipoPagamentoCostanti.F24:
-			return eseguiF24(richiestaPagamentoDTO);
-		// RID (addebito diretto/mandato): due operazioni distinte sotto lo stesso
-		// endpoint.
-		// La SOTTOSCRIZIONE e' un tentacolo AUTONOMO (apre e chiude la sua sessione),
-		// quindi la delego a MandatoController iniettato - come farebbe il suo ApiImpl.
-		// L'ADDEBITO e' cross-aggregato (movimento + saldo), quindi e' un branch qui.
-		case TipoPagamentoCostanti.RID_SOTTOSCRIZIONE:
-			return mandatoController.creaMandato(richiestaPagamentoDTO);
-		case TipoPagamentoCostanti.RID_ADDEBITO:
-			return eseguiAddebitoMandato(richiestaPagamentoDTO);
-		default:
-			throw new BusinessException(TipoErrore.NON_IMPLEMENTATO, "tipo pagamento non ancora disponibile: " + tipo);
+		// lock esclusivo al confine transazionale: UNICA acquisizione che avvolge lo
+		// switch, cosi' ogni tipo (bonifico/ricarica/F24/addebito/sottoscrizione) si mette
+		// in attesa (max 30s) mentre lo scheduler tiene il lock. I branch sono privati e
+		// girano solo da qui, quindi NON riprendono il lock (sarebbe comunque rientrante).
+		new LockManager().eseguiLockConTimeout();
+		try {
+			switch (tipo) {
+			case TipoPagamentoCostanti.BONIFICO:
+				return eseguiBonifico(richiestaPagamentoDTO);
+			case TipoPagamentoCostanti.RICARICA:
+				return eseguiRicarica(richiestaPagamentoDTO);
+			case TipoPagamentoCostanti.F24:
+				return eseguiF24(richiestaPagamentoDTO);
+			// RID (addebito diretto/mandato): due operazioni distinte sotto lo stesso
+			// endpoint.
+			// La SOTTOSCRIZIONE e' la FASE 1 (prima rata + OTP): riusa l'intero flusso del
+			// pagamento carta, il mandato nascera' alla conferma dell'OTP.
+			// L'ADDEBITO e' cross-aggregato (movimento + saldo), quindi e' un branch qui.
+			case TipoPagamentoCostanti.RID_SOTTOSCRIZIONE:
+				// FASE 1 non produce dati (void): l'endpoint unico risponde comunque 201,
+				// il RUM lo dara' la conferma dell'OTP.
+				iniziaSottoscrizione(richiestaPagamentoDTO);
+				return null;
+			case TipoPagamentoCostanti.RID_ADDEBITO:
+				return eseguiAddebitoMandato(richiestaPagamentoDTO);
+			default:
+				throw new BusinessException(TipoErrore.NON_IMPLEMENTATO,
+						"tipo pagamento non ancora disponibile: " + tipo);
+			}
+		} finally {
+			new LockManager().rilasciaLock();
+			log.debug("uscita dal metodo eseguiPagamento");
 		}
 	}
 
@@ -772,6 +790,7 @@ public class CommonController extends SqlSessionHandler implements ICommonContro
 	public PagamentoCartaResponseDTO iniziaPagamentoCarta(PagamentoCartaRequestDTO richiestaPagamentoCartaDTO)
 			throws BusinessException {
 		log.debug("inizio metodo iniziaPagamentoCarta");
+		new LockManager().eseguiLockConTimeout(); // lock esclusivo: in attesa (max 30s) se gira il batch
 		try {
 			List<String> errori = new ArrayList<>();
 			// 1) SINTATTICA (400, accumula): presenza + regex + importo>0. Decide qui il
@@ -794,7 +813,8 @@ public class CommonController extends SqlSessionHandler implements ICommonContro
 				// 5) TRANSAZIONE: apre il PAGAMENTO IN_ELABORAZIONE col codice, DETRAE il saldo
 				begin();
 				Movimento movimento = registraMovimentoInElaborazione(contoDaAddebitare.getId(),
-						richiestaPagamentoCartaDTO.getImporto(), causale, codiceOtp);
+						richiestaPagamentoCartaDTO.getImporto(), causale, codiceOtp,
+						TipoTransazioneCostanti.PAGAMENTO);
 				contoController.applicaMovimentoAlSaldo(getSqlSession(), movimento.getConto(), movimento);
 				// 6) invio la mail PRIMA del commit(), pertanto se l'invio della mail fallisse,
 				// farei rollback e "brucerei" il movimento non ancora creato
@@ -816,6 +836,7 @@ public class CommonController extends SqlSessionHandler implements ICommonContro
 			rollbackSeAttiva("iniziaPagamentoCarta");
 			throw new BusinessException("Errore durante l'operazione iniziaPagamentoCarta", eccezione);
 		} finally {
+			new LockManager().rilasciaLock();
 			chiudiInSicurezza();
 			log.debug("uscita dal metodo iniziaPagamentoCarta");
 		}
@@ -832,13 +853,16 @@ public class CommonController extends SqlSessionHandler implements ICommonContro
 	/**
 	 * Gemello di {@link #registraMovimento}, ma apre il movimento IN_ELABORAZIONE
 	 * col codice OTP (insertInElaborazione: stato=1, data_scadenza=+5min,
-	 * tentativi=0). Tipo PAGAMENTO fisso. Rilegge l'aggregato cosi' porta il conto
-	 * (con saldo) per l'applicazione del saldo. NIENTE commit (lo fa la testa).
+	 * tentativi=0). Il tipo transazione arriva come parametro: PAGAMENTO per il
+	 * pagamento carta, RID per la PRIMA RATA di una sottoscrizione (che ne condivide
+	 * l'intero flusso OTP e ne differisce solo al momento della conferma). Rilegge
+	 * l'aggregato cosi' porta il conto (con saldo) per l'applicazione del saldo.
+	 * NIENTE commit (lo fa la testa).
 	 */
-	private Movimento registraMovimentoInElaborazione(Integer idConto, Double importo, String causale, String codiceOtp)
-			throws BusinessException {
+	private Movimento registraMovimentoInElaborazione(Integer idConto, Double importo, String causale, String codiceOtp,
+			String descrizioneTipoTransazione) throws BusinessException {
 		TipoTransazione tipoTransazione = tipoTransazioneController.findByDescrizione(getSqlSession(),
-				TipoTransazioneCostanti.PAGAMENTO);
+				descrizioneTipoTransazione);
 		Movimento movimento = new Movimento();
 		Conto contoScheletro = new Conto();
 		contoScheletro.setId(idConto);
@@ -861,23 +885,26 @@ public class CommonController extends SqlSessionHandler implements ICommonContro
 	 * -> storno + RIFIUTATO + 403. I soldi sono gia' usciti in fase 1, quindi il
 	 * ramo corretto NON muove denaro: marca solo CONFERMATO.
 	 */
-	public void confermaPagamentoCarta(PagamentoCartaConfermaRequestDTO confermaDTO) throws BusinessException {
+	public MandatoResponseDTO confermaPagamentoCarta(PagamentoCartaConfermaRequestDTO richiestaConfermaPagamento)
+			throws BusinessException {
 		log.debug("inizio metodo confermaPagamentoCarta");
+		new LockManager().eseguiLockConTimeout(); // lock esclusivo: in attesa (max 30s) se gira il batch
 		try {
 			List<String> errori = new ArrayList<>();
-			if (PagamentoOtpValidation.validaSintatticaConferma(confermaDTO, errori).size() > 0) {
+			if (PagamentoOtpValidation.validaSintatticaConferma(richiestaConfermaPagamento, errori).size() > 0) {
 				throw new BusinessException(TipoErrore.VALIDAZIONE, String.join("; ", errori));
 			} else {
 				Movimento movimento = movimentoController.findInElaborazioneByNumeroCarta(getSqlSession(),
-						confermaDTO.getNumeroCarta().trim());
+						richiestaConfermaPagamento.getNumeroCarta().trim());
 				// SOSTANZIALE (opaca): esiste un pending per quella carta E il codice combacia.
 				// Riuso la lista 'errori' (vuota dopo la sintattica).
-				if (PagamentoOtpValidation.validazioneSostanzialeConfermaPagamento(movimento, confermaDTO, errori)
+				if (PagamentoOtpValidation.validazioneSostanzialeConfermaPagamento(movimento, richiestaConfermaPagamento, errori)
 						.size() > 0) {
-					// GUARDIA - nessun pending per quella carta: 403 opaco diretto, non c'e' alcun
-					// tentativo da contare.
+					// GUARDIA - nessun pending per quella carta: manca la precondizione (il
+					// movimento IN_ELABORAZIONE da confermare) -> 412, non c'e' alcun tentativo
+					// da contare.
 					if (null == movimento) {
-						throw new BusinessException(TipoErrore.ACCESSO_NEGATO, String.join("; ", errori));
+						throw new BusinessException(TipoErrore.PRECONDIZIONE_FALLITA, String.join("; ", errori));
 					} else {
 						// codice errato su pending esistente: begin/commit QUI (al confine), l'helper
 						// fa solo le scritture. Al tetto -> RIFIUTATO con messaggio dedicato.
@@ -898,11 +925,23 @@ public class CommonController extends SqlSessionHandler implements ICommonContro
 						}
 					}
 				} else {
-					// CORRETTO: i soldi sono gia' usciti in fase 1, qui si conferma soltanto
+					// CORRETTO: i soldi sono gia' usciti in fase 1. Rileggo l'aggregato completo
+					// (porta tipo transazione + conto/carta + importo) per decidere il ramo.
+					Movimento movimentoCompleto = movimentoController.caricaPerId(getSqlSession(), movimento.getId());
 					begin();
-					movimentoController.aggiornaStato(getSqlSession(), movimento.getId(),
+					movimentoController.aggiornaStato(getSqlSession(), movimentoCompleto.getId(),
 							StatoMovimentoCostanti.CONFERMATO);
+					// DISCRIMINANTE: se il movimento e' una PRIMA RATA RID (sottoscrizione), la
+					// conferma dell'OTP attiva l'abbonamento creando il mandato e rispondendo col RUM.
+					// Ogni altro tipo e' un pagamento normale: confermato e basta.
+					if (TipoTransazioneCostanti.RID.equals(movimentoCompleto.getTipoTransazione().getDescrizione())) {
+						Mandato mandatoAttivo = costruisciMandatoAttivo(movimentoCompleto);
+						new MandatoRepository().insert(getSqlSession(), mandatoAttivo);
+						commit();
+						return MandatoConverter.convertiMandatoInResponse(mandatoAttivo);
+					}
 					commit();
+					return null;
 				}
 			}
 
@@ -919,8 +958,133 @@ public class CommonController extends SqlSessionHandler implements ICommonContro
 			rollbackSeAttiva("confermaPagamentoCarta");
 			throw new BusinessException("Errore durante l'operazione confermaPagamentoCarta", eccezione);
 		} finally {
+			new LockManager().rilasciaLock();
 			chiudiInSicurezza();
 			log.debug("uscita dal metodo confermaPagamentoCarta");
+		}
+	}
+
+	/**
+	 * FASE 1 della SOTTOSCRIZIONE RID: condivide l'INTERO flusso OTP del pagamento
+	 * carta - apre un movimento IN_ELABORAZIONE con tipo RID (la PRIMA RATA), detrae
+	 * il saldo e invia l'OTP al titolare - e ne differisce solo alla conferma, dove
+	 * l'OTP corretto fara' nascere il mandato (vedi confermaPagamentoCarta, ramo RID).
+	 * Chiamata dal dispatcher eseguiPagamento, che gia' possiede il lock: qui NON si
+	 * riprende. NON produce risposta (void): niente rum in questa fase, arriva alla
+	 * conferma dell'OTP.
+	 */
+	private void iniziaSottoscrizione(PagamentoRequestDTO richiestaSottoscrizione) throws BusinessException {
+		log.debug("inizio metodo iniziaSottoscrizione");
+		try {
+			List<String> erroriValidazione = new ArrayList<>();
+			if (MandatoValidation.validaSintatticaSottoscrizione(richiestaSottoscrizione, erroriValidazione).size() > 0) {
+				throw new BusinessException(TipoErrore.VALIDAZIONE, String.join("; ", erroriValidazione));
+			} else {
+				Carta cartaValidata = new CartaRepository().findByNumeroCarta(getSqlSession(),
+						richiestaSottoscrizione.getCarta().getNumeroCarta().trim());
+				if (!CartaValidation.controlloCredenzialiValide(richiestaSottoscrizione.getCarta(), cartaValidata)) {
+					throw new BusinessException(TipoErrore.VALIDAZIONE, CARTA_NON_VALIDA);
+				} else {
+					Conto contoDaAddebitare = contoController.caricaPerCarta(getSqlSession(), cartaValidata.getId());
+					String emailTitolare = contoDaAddebitare.getUtente().getEmail();
+					String codiceOtp = Utilities.generaCodiceOtp();
+					begin();
+					Movimento movimentoPrimaRata = registraMovimentoInElaborazione(contoDaAddebitare.getId(),
+							richiestaSottoscrizione.getImporto(), "Prima rata abbonamento", codiceOtp,
+							TipoTransazioneCostanti.RID);
+					contoController.applicaMovimentoAlSaldo(getSqlSession(), movimentoPrimaRata.getConto(),
+							movimentoPrimaRata);
+					Utilities.inviaMail(emailTitolare, OtpCostanti.OGGETTO_MAIL,
+							OtpCostanti.CORPO_MAIL_PREFISSO + codiceOtp);
+					commit();
+					// niente rum: il client conferma con l'OTP e lo riceve alla conferma
+				}
+			}
+		} catch (ValidazioneException eccezione) {
+			log.error("errore tecnico nella validazione di iniziaSottoscrizione, eseguo rollback", eccezione);
+			rollbackSeAttiva("iniziaSottoscrizione");
+			throw eccezione;
+		} catch (BusinessException eccezione) {
+			log.error("errore di business in iniziaSottoscrizione, eseguo rollback", eccezione);
+			rollbackSeAttiva("iniziaSottoscrizione");
+			throw eccezione;
+		} catch (Exception eccezione) {
+			log.error("errore inatteso in iniziaSottoscrizione, eseguo rollback", eccezione);
+			rollbackSeAttiva("iniziaSottoscrizione");
+			throw new BusinessException("Errore durante l'operazione iniziaSottoscrizione", eccezione);
+		} finally {
+			chiudiInSicurezza();
+			log.debug("uscita dal metodo iniziaSottoscrizione");
+		}
+	}
+
+	/**
+	 * Costruisce il mandato ATTIVO dalla prima rata gia' confermata: RUM nuovo (prefisso
+	 * condiviso + UUID, come il vecchio generaRum), rata = importo del movimento, carta
+	 * = quella del conto del movimento. Estratto per tenere snello il ramo RID di
+	 * confermaPagamentoCarta.
+	 */
+	private Mandato costruisciMandatoAttivo(Movimento movimentoPrimaRata) {
+		Mandato mandatoAttivo = new Mandato();
+		mandatoAttivo.setRum(RegexCostanti.RUM_PREFISSO + UUID.randomUUID());
+		mandatoAttivo.setImportoMensile(movimentoPrimaRata.getImporto());
+		mandatoAttivo.setIdStatoMandato(StatoMandatoCostanti.ATTIVO);
+		mandatoAttivo.setDataSottoscrizione(LocalDateTime.now());
+		Carta cartaMandato = new Carta();
+		cartaMandato.setId(movimentoPrimaRata.getConto().getCarta().getId());
+		mandatoAttivo.setCarta(cartaMandato);
+		return mandatoAttivo;
+	}
+
+	/**
+	 * BATCH scaduti-OTP (invocato dallo scheduler): annulla i pagamenti carta rimasti
+	 * IN_ELABORAZIONE con OTP scaduto. Per ognuno riaccredito (storno) + delete del
+	 * pending - stessa coppia del tetto tentativi in confermaPagamentoCarta.
+	 *
+	 * Prende il lock BLOCCANTE (JVM + DB) in cima e lo rilascia nel finally: lo scheduler
+	 * deve girare a prescindere, quindi qui NON si usa il timeout (a differenza dei
+	 * controller). Vedi LockManager (il lock DB gira su una sessione dedicata, distinta da
+	 * quella del batch; release_on_commit=FALSE, cosi' regge tra i commit per-movimento).
+	 *
+	 * Una TRANSAZIONE PER MOVIMENTO: una riga che fallisce non travolge le altre;
+	 * riaccredito e delete SEMPRE nella stessa transazione (crash tra i due =
+	 * doppio riaccredito al giro dopo). Idempotente: dopo il delete la riga sparisce.
+	 *
+	 * @return quanti movimenti sono stati annullati (per il log dello scheduler).
+	 */
+	@Override
+	public int annullaPagamentiCartaScaduti() throws BusinessException {
+		log.debug("inizio batch annullaPagamentiCartaScaduti");
+		int annullati = 0;
+		// lock BLOCCANTE (JVM + DB): lo scheduler deve girare a prescindere, quindi
+		// aspetta senza timeout. Il lock DB gira su una sessione dedicata del LockManager;
+		// rilasciato nel finally.
+		new LockManager().eseguiLockBloccante();
+		try {
+			// FASE 1 - lettura (nessun begin/commit: e' una SELECT)
+			List<Movimento> scaduti = movimentoController.findPagamentiCartaScaduti(getSqlSession());
+			log.info("batch scaduti-OTP: trovati {} pagamenti carta scaduti", scaduti.size());
+			// FASE 2 - una transazione per movimento
+			for (Movimento movimento : scaduti) {
+				try {
+					begin();
+					Movimento completo = movimentoController.caricaPerId(getSqlSession(), movimento.getId());
+					contoController.stornaMovimentoDalSaldo(getSqlSession(), completo.getConto(), completo);
+					movimentoController.deleteMovimento(getSqlSession(), completo.getId());
+					commit();
+					annullati++;
+					log.info("movimento {} scaduto: riaccreditato e cancellato", completo.getId());
+				} catch (Exception eccezione) {
+					// isolo il fallimento della SINGOLA riga, poi proseguo con le altre
+					rollbackSeAttiva("annullaPagamentiCartaScaduti");
+					log.error("movimento {}: annullo fallito, salto", movimento.getId(), eccezione);
+				}
+			}
+			return annullati;
+		} finally {
+			new LockManager().rilasciaLock();
+			chiudiInSicurezza();
+			log.debug("uscita dal batch annullaPagamentiCartaScaduti");
 		}
 	}
 

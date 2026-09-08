@@ -302,6 +302,23 @@ public class MovimentoController extends SqlSessionHandler implements IMovimento
 	}
 
 	/**
+	 * BATCH scaduti-OTP: i pagamenti con carta rimasti IN_ELABORAZIONE con OTP scaduto.
+	 * Lettura pura (nessun begin/commit): li itera lo scheduler, sotto write lock.
+	 */
+	public List<Movimento> findPagamentiCartaScaduti(SqlSession sessione) throws BusinessException {
+		log.debug("inizio metodo findPagamentiCartaScaduti");
+		try {
+			return new MovimentoRepository().findPagamentiCartaScaduti(sessione);
+		} catch (BusinessException eccezione) {
+			log.error("errore di business in findPagamentiCartaScaduti", eccezione);
+			throw eccezione;
+		} catch (Exception eccezione) {
+			log.error("errore inatteso in findPagamentiCartaScaduti", eccezione);
+			throw new BusinessException("Errore durante il recupero dei pagamenti carta scaduti", eccezione);
+		}
+	}
+
+	/**
 	 * INTERNO - incrementa di 1 i tentativi OTP del pagamento, sulla sessione della
 	 * TESTA (che apre begin/commit al confine). Nessun commit qui.
 	 */

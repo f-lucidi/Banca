@@ -18,10 +18,12 @@ public interface TipoPagamentoCostanti {
 	String F24 = "F24";
 	String BOLLETTINO = "BOLLETTINO";
 	/**
-	 * RID (addebito diretto/mandato) in DUE operazioni distinte, che il client
-	 * sceglie col tipo: la SOTTOSCRIZIONE crea il mandato e torna il RUM;
-	 * l'ADDEBITO mensile col solo RUM muove i soldi. stesso fat DTO in ingresso;
-	 * ogni controller fa da guardia sul proprio tipo.
+	 * RID (addebito diretto/mandato). La SOTTOSCRIZIONE e' la FASE 1: addebita la
+	 * PRIMA RATA come un pagamento carta (movimento IN_ELABORAZIONE + OTP via mail),
+	 * NON torna ancora il RUM; il mandato nasce solo alla conferma dell'OTP
+	 * (confermaPagamentoCarta riconosce il movimento di tipo RID e risponde 201 + RUM).
+	 * L'ADDEBITO mensile, col solo RUM, muove i soldi dei giri successivi. Stesso fat
+	 * DTO in ingresso; ogni controller fa da guardia sul proprio tipo.
 	 */
 	String RID_SOTTOSCRIZIONE = "RID_SOTTOSCRIZIONE";
 	String RID_ADDEBITO = "RID_ADDEBITO";

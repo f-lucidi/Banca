@@ -127,6 +127,21 @@
 		AND m.ID_STATO_MOVIMENTO = 1
 	</select>
 
+	<!-- BATCH scaduti-OTP: i pagamenti con carta (CODICE_OTP non nullo) rimasti
+		IN_ELABORAZIONE con l'OTP gia' scaduto. Movimento MAGRO (id/otp/tentativi):
+		lo scheduler rilegge il completo con findById prima dello storno. Nessun
+		parametro. Puo' restituire piu' righe. -->
+	<select id="findPagamentiCartaScaduti" resultMap="movimentoOtpMap">
+		SELECT
+		m.ID AS movimento_ID,
+		m.CODICE_OTP AS movimento_CODICE_OTP,
+		m.TENTATIVI AS movimento_TENTATIVI
+		FROM movimento m
+		WHERE m.CODICE_OTP IS NOT NULL
+		AND m.ID_STATO_MOVIMENTO = 1
+		AND SYSTIMESTAMP >= m.DATA_SCADENZA
+	</select>
+
 	<!-- JOIN movimento -> conto -> utente -> ruolo (association ANNIDATA) e 
 		conto -> carta, piu' movimento -> tipoTransazione. Stesso stile deep-join 
 		di conto.xml. Alias di tabella SENZA 'AS' (Oracle). Password/pin/cvv NON 

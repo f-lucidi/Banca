@@ -95,10 +95,9 @@ public class MovimentoApiImpl implements MovimentoApi {
 		log.debug("inizio metodo createPagamento in MovimentoApiImpl, tipo={}", richiestaPagamentoDTO.getTipo());
 		try {
 			// Object: bonifico/ricarica/F24 tornano un MovimentoResponseDTO,
-			// RID_SOTTOSCRIZIONE
-			// un MandatoResponseDTO (RUM), RID_ADDEBITO un AddebitoResponseDTO (esito).
-			// Finiscono
-			// tutti in ResponseDTO.data, che e' Object.
+			// RID_SOTTOSCRIZIONE torna null (FASE 1: apre la prima rata + OTP, il RUM
+			// arriva alla conferma su /confermaPagamentoCarta), RID_ADDEBITO un
+			// AddebitoResponseDTO (esito). Finiscono tutti in ResponseDTO.data (Object).
 			Object risultato = commonController.eseguiPagamento(richiestaPagamentoDTO);
 			return CostruttoreRisposta.build(risultato, HttpURLConnection.HTTP_CREATED);
 		} catch (BusinessException eccezione) {

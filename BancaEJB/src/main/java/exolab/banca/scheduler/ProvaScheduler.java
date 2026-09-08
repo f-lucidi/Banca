@@ -3,28 +3,29 @@ package exolab.banca.scheduler;
 import javax.ejb.Schedule;
 import javax.ejb.Singleton;
 import javax.ejb.Startup;
-import javax.naming.InitialContext;
+import javax.inject.Inject;
 
-import exolab.banca.scheduler.controller.ProvaController;
-import exolab.banca.scheduler.service.ProvaService;
+import exolab.banca.controller.interfaces.ICommonController;
 
-// Scheduler di PROVA: UNICO EJB della catena (@Singleton avviato allo @Startup).
-// NON inietta: prende il service (che e' un EJB) con un lookup JNDI COL PATH, poi
-// crea il controller con new e gli passa il service gia' gestito come parametro.
+// Scheduler: EJB @Singleton avviato allo @Startup. Il lock lo prende (BLOCCANTE, JVM +
+// DB) il batch stesso in annullaPagamentiCartaScaduti, sulla sua sessione: serve la
+// CERTEZZA che venga eseguito, quindi aspetta senza timeout e non salta mai il giro.
+// Lo scheduler quindi si limita a invocarlo. Vedi exolab.banca.concurrency.LockManager.
 @Singleton
 @Startup
 public class ProvaScheduler {
 
-	private static final String JNDI_PROVA_SERVICE = "java:module/ProvaService!exolab.banca.scheduler.service.ProvaService";
+	@Inject
+	private ICommonController commonController;
 
-	@Schedule(second = "*/10", minute = "*", hour = "*", persistent = false)
+	@Schedule(second = "0", minute = "*/5", hour = "*", persistent = false)
 	public void eseguiProva() {
 		System.out.println("(ENTRY-POINT) Scheduler partito");
 		try {
-			ProvaService provaService = (ProvaService) new InitialContext().lookup(JNDI_PROVA_SERVICE);
-			new ProvaController().gestisciProva(provaService);
+			int annullati = commonController.annullaPagamentiCartaScaduti();
+			System.out.println("(ENTRY-POINT) batch scaduti-OTP: annullati " + annullati);
 		} catch (Exception eccezione) {
-			System.out.println("(ENTRY-POINT) lookup/chiamata fallita: " + eccezione.getMessage());
+			System.out.println("(ENTRY-POINT) batch fallito: " + eccezione.getMessage());
 		}
 	}
 }

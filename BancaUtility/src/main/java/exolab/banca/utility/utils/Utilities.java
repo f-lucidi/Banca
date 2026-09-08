@@ -86,6 +86,13 @@ public final class Utilities {
 		props.put("mail.transport.protocol", config.getProperty("mail.transport.protocol"));
 		props.put("mail.smtp.auth", config.getProperty("mail.smtp.auth"));
 		props.put("mail.smtp.starttls.enable", config.getProperty("mail.smtp.starttls.enable"));
+		// TIMEOUT SMTP (ms): limitano QUANTO inviaMail puo' bloccare la transazione, e
+		// quindi per quanto un pagamento tiene il READ lock. Senza, un SMTP/Mailpit che non
+		// risponde appenderebbe il pagamento e, a cascata, lo scheduler che aspetta il drain.
+		// connectiontimeout = attesa sulla connessione; timeout = attesa sulla lettura.
+		// Default 5s se non presenti nel file.
+		props.put("mail.smtp.connectiontimeout", config.getProperty("mail.smtp.connectiontimeout", "5000"));
+		props.put("mail.smtp.timeout", config.getProperty("mail.smtp.timeout", "5000"));
 		return props;
 	}
 
